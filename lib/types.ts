@@ -249,6 +249,7 @@ export interface AppNotification {
   fromUsername: string
   fromDisplayName: string
   threadId: string | null
+  pokedBack: boolean
   createdAt: number
   read: boolean
 }

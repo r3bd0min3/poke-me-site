@@ -852,7 +852,27 @@ export async function listNotifications(userId: string): Promise<AppNotification
       type: notifications.type,
       fromUsername: sites.username,
       fromDisplayName: sites.displayName,
-      threadId: notifications.threadId,
+      threadId: sql<string | null>`coalesce(
+        ${notifications.threadId},
+        (
+          select ${threads.id}
+          from ${threads}
+          where (
+            ${threads.userA} = ${userId}
+            and ${threads.userB} = ${notifications.fromUserId}
+          ) or (
+            ${threads.userA} = ${notifications.fromUserId}
+            and ${threads.userB} = ${userId}
+          )
+          limit 1
+        )
+      )`,
+      pokedBack: sql<boolean>`exists (
+        select 1
+        from ${pokes}
+        where ${pokes.fromId} = ${userId}
+          and ${pokes.toId} = ${notifications.fromUserId}
+      )`,
       createdAt: notifications.createdAt,
       read: notifications.read,
     })
@@ -866,6 +886,14 @@ export async function listNotifications(userId: string): Promise<AppNotification
 
 export async function markNotificationsRead(userId: string) {
   await db.update(notifications).set({ read: true }).where(eq(notifications.userId, userId))
+}
+
+export async function deleteNotification(userId: string, notificationId: string): Promise<boolean> {
+  const [deleted] = await db
+    .delete(notifications)
+    .where(and(eq(notifications.id, notificationId), eq(notifications.userId, userId)))
+    .returning({ id: notifications.id })
+  return Boolean(deleted)
 }
 
 /* ---------------------------------- chat ---------------------------------- */

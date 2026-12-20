@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { mutate as mutateSWR } from 'swr'
 import { toast } from 'sonner'
-import { Bell } from 'lucide-react'
+import { Bell, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -28,8 +28,8 @@ export function NotificationBell() {
   const { openChat, playSound } = useUI()
   const { notifications, loaded, mutate } = useNotifications(me?.id ?? null)
   const [pendingPokeId, setPendingPokeId] = useState<string | null>(null)
+  const [deletingNotificationId, setDeletingNotificationId] = useState<string | null>(null)
   const [ageGapPrompt, setAgeGapPrompt] = useState<{ notification: AppNotification; gap: AgeGap } | null>(null)
-  const [pokedBack, setPokedBack] = useState<Record<string, { status: PokeStatus; threadId: string | null }>>({})
   const unread = notifications.filter((n) => !n.read).length
   const seen = useRef<Set<string> | null>(null)
   const seenFor = useRef<string | null>(null)
@@ -78,7 +78,6 @@ export function NotificationBell() {
         confirmAgeGap,
       })
       setAgeGapPrompt(null)
-      setPokedBack((current) => ({ ...current, [notification.id]: result }))
       await Promise.all([
         mutate(),
         mutateSWR(`/api/sites/${encodeURIComponent(notification.fromUsername)}`),
@@ -100,6 +99,18 @@ export function NotificationBell() {
       }
     } finally {
       setPendingPokeId(null)
+    }
+  }
+
+  async function deleteNotification(notification: AppNotification) {
+    setDeletingNotificationId(notification.id)
+    try {
+      await sendJSON('/api/notifications', { id: notification.id }, 'DELETE')
+      await mutate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not delete notification')
+    } finally {
+      setDeletingNotificationId(null)
     }
   }
 
@@ -143,20 +154,10 @@ export function NotificationBell() {
                     <span className="block text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
                   </div>
                   {n.type === 'poke' ? (
-                    pokedBack[n.id] ? (
-                      pokedBack[n.id].status === 'mutual' && pokedBack[n.id].threadId ? (
-                        <Button
-                          size="xs"
-                          className="border-2 border-border"
-                          onClick={() => openChat(pokedBack[n.id].threadId)}
-                        >
-                          Chat
-                        </Button>
-                      ) : (
-                        <Button size="xs" variant="outline" className="border-2" disabled>
-                          Poked back
-                        </Button>
-                      )
+                    n.pokedBack && n.threadId ? (
+                      <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
+                        Chat
+                      </Button>
                     ) : (
                       <Button
                         size="xs"
@@ -175,6 +176,17 @@ export function NotificationBell() {
                       </Button>
                     )
                   )}
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground"
+                    aria-label={`Delete notification from ${n.fromDisplayName}`}
+                    title="Delete notification"
+                    disabled={deletingNotificationId === n.id}
+                    onClick={() => void deleteNotification(n)}
+                  >
+                    <Trash2 />
+                  </Button>
                 </li>
               ))}
             </ul>
