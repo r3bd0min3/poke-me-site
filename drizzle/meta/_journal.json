@@ -50,6 +50,13 @@
       "when": 1797787026748,
       "tag": "0006_glamorous_shooting_star",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797791721650,
+      "tag": "0007_lucky_morlun",
+      "breakpoints": true
     }
   ]
 }

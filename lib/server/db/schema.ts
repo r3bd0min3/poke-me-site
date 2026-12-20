@@ -10,7 +10,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import type { Block, Overlay, SocialLink, Theme } from '../../types'
+import type { BadgeRarity, Block, Overlay, SocialLink, Theme } from '../../types'
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -29,6 +29,8 @@ export const users = pgTable(
     passwordHash: text('password_hash').notNull(),
     salt: text('salt').notNull(),
     isDemo: boolean('is_demo').notNull().default(false),
+    suspendedAt: ms('suspended_at'),
+    suspensionReason: text('suspension_reason'),
     createdAt: ms('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_uq').on(t.username)],
@@ -218,4 +220,35 @@ export const userBadges = pgTable(
     primaryKey({ columns: [t.userId, t.badgeId] }),
     index('user_badges_badge_idx').on(t.badgeId),
   ],
+)
+
+export const customBadges = pgTable(
+  'custom_badges',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    rarity: text('rarity').$type<BadgeRarity>().notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('custom_badges_created_idx').on(t.createdAt)],
+)
+
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: text('id').primaryKey(),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    action: text('action').notNull(),
+    targetUserId: text('target_user_id').notNull(),
+    targetUsername: text('target_username').notNull(),
+    details: jsonb('details').$type<Record<string, string | number | boolean | null>>().notNull().default({}),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('admin_audit_created_idx').on(t.createdAt), index('admin_audit_target_idx').on(t.targetUserId, t.createdAt)],
 )

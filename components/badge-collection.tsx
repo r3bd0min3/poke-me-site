@@ -22,6 +22,7 @@ interface BadgeResponse {
 const GROUPS: { kind: BadgeCollectionEntry['kind']; title: string; description: string }[] = [
   { kind: 'creator', title: 'Site recognition', description: 'Special recognition from Poke Me!' },
   { kind: 'beta', title: 'Beta badges', description: 'Badges for helping shape this version of the site.' },
+  { kind: 'custom', title: 'Special awards', description: 'Custom badges awarded by the site owner.' },
   { kind: 'comments', title: 'Comment missions', description: 'Earn badges by leaving comments on Poke Sites.' },
   { kind: 'pokesGiven', title: 'Pokes given', description: 'Send pokes to unlock each milestone.' },
   { kind: 'pokesReceived', title: 'Pokes received', description: 'Receive pokes to unlock each milestone.' },

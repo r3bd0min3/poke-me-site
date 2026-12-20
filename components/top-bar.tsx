@@ -20,8 +20,9 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, BadgeCheck, Ban, LogOut, MessageCircle, MoreHorizontal, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BadgeCheck, Ban, LogOut, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { DeleteAccountDialog } from '@/components/delete-account-dialog'
+import { CREATOR_USERNAME } from '@/lib/badges'
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   const [blockedUsersOpen, setBlockedUsersOpen] = useState(false)
@@ -127,6 +128,12 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                       <BadgeCheck />
                       Badge Collection
                     </DropdownMenuItem>
+                    {!me.isDemo && me.id !== 'local-demo' && me.username === CREATOR_USERNAME && (
+                      <DropdownMenuItem onClick={() => router.push('/admin')}>
+                        <ShieldCheck />
+                        Owner Admin
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={() => setBlockedUsersOpen(true)}>
                       <Ban />
                       Blocked users

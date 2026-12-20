@@ -219,6 +219,7 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
           <ProfilePanel
             site={view}
             username={username}
+            displayedBadges={data.displayedBadges}
             receivedPokeCount={data.receivedPokeCount}
             showPokePrompt={!isOwner}
           />

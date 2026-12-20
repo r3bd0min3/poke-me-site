@@ -75,7 +75,7 @@ export interface BadgeDefinition {
   id: string
   title: string
   description: string
-  kind: 'creator' | 'beta' | BadgeMetric
+  kind: 'creator' | 'beta' | 'custom' | BadgeMetric
   rarity: BadgeRarity
   threshold?: number
   verified?: boolean
@@ -86,6 +86,44 @@ export interface BadgeCollectionEntry extends BadgeDefinition {
   current: number
   earnedAt: number | null
   displayed: boolean
+}
+
+export interface AdminUserSummary {
+  id: string
+  username: string
+  displayName: string
+  avatar: string
+  createdAt: number
+  isDemo: boolean
+  suspendedAt: number | null
+  suspensionReason: string | null
+  site: PokeSite
+}
+
+export interface AdminComment {
+  id: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  siteOwnerId: string
+  siteOwnerUsername: string
+  text: string
+  createdAt: number
+}
+
+export interface AdminAuditEntry {
+  id: string
+  actorUsername: string
+  action: string
+  targetUserId: string
+  targetUsername: string
+  details: Record<string, string | number | boolean | null>
+  createdAt: number
+}
+
+export interface AdminCustomBadge extends BadgeDefinition {
+  createdAt: number
+  recipients: number
 }
 
 export interface Theme {
@@ -188,6 +226,7 @@ export interface SitePreview {
 
 export interface SiteDetail {
   site: PokeSite
+  displayedBadges: BadgeDefinition[]
   pokeStatus: PokeStatus
   threadId: string | null
   receivedPokeCount: number | null
@@ -199,6 +238,7 @@ export interface SiteComment {
   authorUsername: string
   authorDisplayName: string
   authorAvatar: string
+  authorIsOwner: boolean
   text: string
   createdAt: number
 }

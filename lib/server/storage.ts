@@ -1,8 +1,8 @@
 import 'server-only'
 import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db } from './db'
-import { media } from './db/schema'
+import { media, users } from './db/schema'
 
 /**
  * File storage. With the R2_* variables set, bytes go to Cloudflare R2 and only
@@ -83,7 +83,8 @@ export async function resolveMedia(id: string): Promise<MediaResult | null> {
   const [row] = await db
     .select({ type: media.type, storage: media.storage })
     .from(media)
-    .where(eq(media.id, id))
+    .innerJoin(users, eq(users.id, media.ownerId))
+    .where(and(eq(media.id, id), isNull(users.suspendedAt)))
     .limit(1)
   if (!row) return null
 

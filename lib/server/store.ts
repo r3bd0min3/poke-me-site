@@ -1,10 +1,16 @@
 import 'server-only'
-import { and, count, desc, eq, inArray, notInArray, ne, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, isNull, notInArray, ne, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { DEFAULT_THEME, buildSearchText, isStandardSexuality, newId } from '../site-utils'
 import type {
+  AdminAuditEntry,
+  AdminComment,
+  AdminUserSummary,
   AppNotification,
+  BadgeDefinition,
   BadgeCollectionEntry,
   BadgeMetric,
+  BadgeRarity,
   BlockedUser,
   ChatMessage,
   ChatSummary,
@@ -17,8 +23,23 @@ import type {
 } from '../types'
 import { BADGE_DEFINITIONS, CREATOR_BADGE, CREATOR_USERNAME } from '../badges'
 import { db } from './db'
-import { messages, notifications, pokes, siteComments, sites, threads, userBadges, userBlocks, users } from './db/schema'
+import {
+  adminAuditLog,
+  customBadges,
+  messages,
+  notifications,
+  pokes,
+  sessions,
+  siteComments,
+  sites,
+  threads,
+  userBadges,
+  userBlocks,
+  users,
+} from './db/schema'
 import { hashPassword } from './password'
+
+const commentOwnerUsers = alias(users, 'comment_owner')
 
 export type UserRecord = typeof users.$inferSelect
 
@@ -27,6 +48,69 @@ export class UsernameTakenError extends Error {}
 function isUniqueViolation(error: unknown): boolean {
   const e = error as { code?: string; cause?: { code?: string } }
   return e?.code === '23505' || e?.cause?.code === '23505'
+}
+
+export async function listAdminUsers(query: string): Promise<AdminUserSummary[]> {
+  const search = query.trim()
+  const where = search
+    ? or(ilike(users.username, `%${search}%`), ilike(sites.displayName, `%${search}%`))
+    : undefined
+  const rows = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: sites.displayName,
+      avatar: sites.avatar,
+      createdAt: users.createdAt,
+      isDemo: users.isDemo,
+      suspendedAt: users.suspendedAt,
+      suspensionReason: users.suspensionReason,
+      site: sites,
+    })
+    .from(users)
+    .innerJoin(sites, eq(sites.userId, users.id))
+    .where(where)
+    .orderBy(desc(users.createdAt))
+    .limit(100)
+  return rows.map(({ site, ...user }) => ({ ...user, site: rowToSite(site) }))
+}
+
+export async function renameUserAccount(userId: string, username: string): Promise<boolean> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1)
+      const [site] = await tx.select().from(sites).where(eq(sites.userId, userId)).limit(1)
+      if (!user || !site || user.username === CREATOR_USERNAME) return false
+      const nextSite = rowToSite({ ...site, username })
+      await tx.update(users).set({ username }).where(eq(users.id, userId))
+      await tx
+        .update(sites)
+        .set({ username, searchText: buildSearchText(nextSite) })
+        .where(eq(sites.userId, userId))
+      return true
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new UsernameTakenError()
+    throw error
+  }
+}
+
+export async function suspendUserAccount(userId: string, reason: string): Promise<boolean> {
+  const [user] = await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1)
+  if (!user || user.username === CREATOR_USERNAME) return false
+  const now = Date.now()
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ suspendedAt: now, suspensionReason: reason }).where(eq(users.id, userId))
+    await tx.delete(sessions).where(eq(sessions.userId, userId))
+  })
+  return true
+}
+
+export async function restoreUserAccount(userId: string): Promise<boolean> {
+  const [user] = await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1)
+  if (!user || user.username === CREATOR_USERNAME) return false
+  await db.update(users).set({ suspendedAt: null, suspensionReason: null }).where(eq(users.id, userId))
+  return true
 }
 
 const orderedPair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a])
@@ -82,7 +166,7 @@ export async function toPublicUser(userId: string): Promise<PublicUser | null> {
     .select(publicUserColumns)
     .from(users)
     .innerJoin(sites, eq(sites.userId, users.id))
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), isNull(users.suspendedAt)))
     .limit(1)
   return row ?? null
 }
@@ -92,7 +176,7 @@ export async function listDemoUsers(): Promise<PublicUser[]> {
     .select(publicUserColumns)
     .from(users)
     .innerJoin(sites, eq(sites.userId, users.id))
-    .where(eq(users.isDemo, true))
+    .where(and(eq(users.isDemo, true), isNull(users.suspendedAt)))
     .orderBy(users.createdAt)
 }
 
@@ -102,7 +186,10 @@ export async function getUserById(id: string): Promise<UserRecord | undefined> {
 }
 
 export async function deleteUserAccount(id: string): Promise<boolean> {
-  const [deleted] = await db.delete(users).where(eq(users.id, id)).returning({ id: users.id })
+  const [deleted] = await db
+    .delete(users)
+    .where(and(eq(users.id, id), ne(users.username, CREATOR_USERNAME)))
+    .returning({ id: users.id })
   return Boolean(deleted)
 }
 
@@ -112,12 +199,15 @@ export async function findUserByUsername(username: string): Promise<UserRecord |
 }
 
 export async function createUser(username: string, password: string): Promise<UserRecord> {
+  if (username.toLowerCase() === CREATOR_USERNAME) throw new UsernameTakenError()
   const now = Date.now()
   const user: UserRecord = {
     id: newId('u'),
     username: username.toLowerCase(),
     ...hashPassword(password),
     isDemo: false,
+    suspendedAt: null,
+    suspensionReason: null,
     createdAt: now,
   }
   const site: PokeSite = {
@@ -180,12 +270,35 @@ export async function getReceivedPokeCount(userId: string): Promise<number> {
 export async function getBadgeCollection(userId: string): Promise<BadgeCollectionEntry[]> {
   const [counts, site, user] = await Promise.all([getBadgeCounts(userId), getSite(userId), getUserById(userId)])
   await awardProgressBadges(userId, counts)
-  const earnedRows = await db.select().from(userBadges).where(eq(userBadges.userId, userId))
+  const [earnedRows, customRows] = await Promise.all([
+    db.select().from(userBadges).where(eq(userBadges.userId, userId)),
+    db
+      .select({
+        id: customBadges.id,
+        title: customBadges.title,
+        description: customBadges.description,
+        rarity: customBadges.rarity,
+        earnedAt: userBadges.earnedAt,
+      })
+      .from(customBadges)
+      .innerJoin(
+        userBadges,
+        and(eq(userBadges.badgeId, customBadges.id), eq(userBadges.userId, userId)),
+      )
+      .orderBy(desc(customBadges.createdAt)),
+  ])
   const earnedById = new Map(earnedRows.map((row) => [row.badgeId, row.earnedAt]))
-  const definitions = user?.username === CREATOR_USERNAME ? [CREATOR_BADGE, ...BADGE_DEFINITIONS] : BADGE_DEFINITIONS
+  const definitions = [
+    ...(user?.username === CREATOR_USERNAME ? [CREATOR_BADGE] : []),
+    ...BADGE_DEFINITIONS,
+    ...customRows.map((badge) => ({ ...badge, kind: 'custom' as const })),
+  ]
 
   return definitions.map((badge) => {
-    const earnedAt = badge.kind === 'creator' ? (user?.createdAt ?? null) : (earnedById.get(badge.id) ?? null)
+    const earnedAt =
+      badge.kind === 'creator'
+        ? (user?.createdAt ?? null)
+        : (badge.kind === 'custom' ? (customRows.find((row) => row.id === badge.id)?.earnedAt ?? null) : (earnedById.get(badge.id) ?? null))
     const current = isProgressBadgeKind(badge.kind) ? counts[badge.kind] : earnedAt === null ? 0 : 1
     return {
       ...badge,
@@ -195,6 +308,170 @@ export async function getBadgeCollection(userId: string): Promise<BadgeCollectio
       displayed: badge.kind === 'creator' || (site?.displayBadges.includes(badge.id) ?? false),
     }
   })
+}
+
+export async function listDisplayedBadges(userId: string): Promise<BadgeDefinition[]> {
+  const site = await getSite(userId)
+  const displayIds = site?.displayBadges ?? []
+  if (displayIds.length === 0) return []
+  const selected = new Set(displayIds)
+  const customRows = await db
+    .select({
+      id: customBadges.id,
+      title: customBadges.title,
+      description: customBadges.description,
+      rarity: customBadges.rarity,
+    })
+    .from(customBadges)
+    .innerJoin(
+      userBadges,
+      and(eq(userBadges.badgeId, customBadges.id), eq(userBadges.userId, userId)),
+    )
+    .where(inArray(customBadges.id, displayIds))
+  return [
+    ...BADGE_DEFINITIONS.filter((badge) => selected.has(badge.id)),
+    ...customRows.map((badge) => ({ ...badge, kind: 'custom' as const })),
+  ]
+}
+
+export async function listAdminBadges() {
+  const [badges, counts] = await Promise.all([
+    db.select().from(customBadges).orderBy(desc(customBadges.createdAt)),
+    db.select({ badgeId: userBadges.badgeId, total: count() }).from(userBadges).groupBy(userBadges.badgeId),
+  ])
+  const recipients = new Map(counts.map((row) => [row.badgeId, row.total]))
+  return badges.map(({ createdBy: _createdBy, ...badge }) => ({
+    ...badge,
+    kind: 'custom' as const,
+    recipients: recipients.get(badge.id) ?? 0,
+  }))
+}
+
+export async function createCustomBadge(
+  actorId: string,
+  title: string,
+  description: string,
+  rarity: BadgeRarity,
+) {
+  const badge = {
+    id: `custom-${newId('badge')}`,
+    title,
+    description,
+    rarity,
+    createdBy: actorId,
+    createdAt: Date.now(),
+  }
+  await db.insert(customBadges).values(badge)
+  return badge
+}
+
+export async function grantCustomBadge(userId: string, badgeId: string): Promise<'granted' | 'already_earned' | 'not_found'> {
+  const [badge] = await db.select({ id: customBadges.id }).from(customBadges).where(eq(customBadges.id, badgeId)).limit(1)
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1)
+  if (!badge || !user) return 'not_found'
+  const [inserted] = await db
+    .insert(userBadges)
+    .values({ userId, badgeId, earnedAt: Date.now() })
+    .onConflictDoNothing()
+    .returning({ badgeId: userBadges.badgeId })
+  return inserted ? 'granted' : 'already_earned'
+}
+
+export async function revokeCustomBadge(userId: string, badgeId: string): Promise<boolean> {
+  const [badge] = await db.select({ id: customBadges.id }).from(customBadges).where(eq(customBadges.id, badgeId)).limit(1)
+  if (!badge) return false
+  const [deleted] = await db
+    .delete(userBadges)
+    .where(and(eq(userBadges.userId, userId), eq(userBadges.badgeId, badgeId)))
+    .returning({ badgeId: userBadges.badgeId })
+  return Boolean(deleted)
+}
+
+export async function writeAdminAudit(
+  actorId: string,
+  action: string,
+  targetUserId: string,
+  targetUsername: string,
+  details: Record<string, string | number | boolean | null> = {},
+) {
+  await db.insert(adminAuditLog).values({
+    id: newId('audit'),
+    actorId,
+    action,
+    targetUserId,
+    targetUsername,
+    details,
+    createdAt: Date.now(),
+  })
+}
+
+export async function listAdminAudit(limit = 100): Promise<AdminAuditEntry[]> {
+  return db
+    .select({
+      id: adminAuditLog.id,
+      actorUsername: users.username,
+      action: adminAuditLog.action,
+      targetUserId: adminAuditLog.targetUserId,
+      targetUsername: adminAuditLog.targetUsername,
+      details: adminAuditLog.details,
+      createdAt: adminAuditLog.createdAt,
+    })
+    .from(adminAuditLog)
+    .innerJoin(users, eq(users.id, adminAuditLog.actorId))
+    .orderBy(desc(adminAuditLog.createdAt))
+    .limit(limit)
+}
+
+export async function listAdminComments(query: string): Promise<AdminComment[]> {
+  const search = query.trim()
+  const where = search
+    ? or(
+        ilike(siteComments.text, `%${search}%`),
+        ilike(users.username, `%${search}%`),
+        ilike(commentOwnerUsers.username, `%${search}%`),
+      )
+    : undefined
+  return db
+    .select({
+      id: siteComments.id,
+      authorId: users.id,
+      authorUsername: users.username,
+      authorDisplayName: sites.displayName,
+      siteOwnerId: siteComments.siteOwnerId,
+      siteOwnerUsername: commentOwnerUsers.username,
+      text: siteComments.text,
+      createdAt: siteComments.createdAt,
+    })
+    .from(siteComments)
+    .innerJoin(users, eq(users.id, siteComments.authorId))
+    .innerJoin(sites, eq(sites.userId, siteComments.authorId))
+    .innerJoin(commentOwnerUsers, eq(commentOwnerUsers.id, siteComments.siteOwnerId))
+    .where(where)
+    .orderBy(desc(siteComments.createdAt))
+    .limit(100)
+}
+
+export async function deleteAdminComment(commentId: string): Promise<AdminComment | null> {
+  const [comment] = await db
+    .select({
+      id: siteComments.id,
+      authorId: users.id,
+      authorUsername: users.username,
+      authorDisplayName: sites.displayName,
+      siteOwnerId: siteComments.siteOwnerId,
+      siteOwnerUsername: commentOwnerUsers.username,
+      text: siteComments.text,
+      createdAt: siteComments.createdAt,
+    })
+    .from(siteComments)
+    .innerJoin(users, eq(users.id, siteComments.authorId))
+    .innerJoin(sites, eq(sites.userId, siteComments.authorId))
+    .innerJoin(commentOwnerUsers, eq(commentOwnerUsers.id, siteComments.siteOwnerId))
+    .where(eq(siteComments.id, commentId))
+    .limit(1)
+  if (!comment) return null
+  await db.delete(siteComments).where(eq(siteComments.id, commentId))
+  return comment
 }
 
 export async function listSiteComments(siteOwnerId: string, viewerId: string | null): Promise<SiteComment[]> {
@@ -227,13 +504,14 @@ export async function listSiteComments(siteOwnerId: string, viewerId: string | n
       authorUsername: users.username,
       authorDisplayName: sites.displayName,
       authorAvatar: sites.avatar,
+      authorIsOwner: sql<boolean>`${users.username} = ${CREATOR_USERNAME}`,
       text: siteComments.text,
       createdAt: siteComments.createdAt,
     })
     .from(siteComments)
     .innerJoin(users, eq(users.id, siteComments.authorId))
     .innerJoin(sites, eq(sites.userId, siteComments.authorId))
-    .where(where)
+    .where(and(where, isNull(users.suspendedAt)))
     .orderBy(desc(siteComments.createdAt))
     .limit(50)
   return rows
@@ -276,6 +554,45 @@ export async function saveSite(userId: string, update: EditableSite): Promise<Po
     .set({ ...siteUpdate, searchText: buildSearchText(next), updatedAt: next.updatedAt })
     .where(eq(sites.userId, userId))
   return next
+}
+
+export async function resetUserSite(userId: string): Promise<PokeSite | null> {
+  const [user, current] = await Promise.all([getUserById(userId), getSite(userId)])
+  if (!user || !current) return null
+  return saveSite(userId, {
+    displayName: user.username,
+    avatar: '',
+    bio: '',
+    age: null,
+    pronouns: '',
+    sexuality: '',
+    sexualityFlag: 'rainbow',
+    customSexualityImage: '',
+    showSexualityFlag: true,
+    showPokeCount: true,
+    commentsEnabled: false,
+    languages: [],
+    mbti: '',
+    avatarShape: 'circle',
+    fandoms: [],
+    tags: [],
+    socials: [],
+    otherLinks: [],
+    displayBadges: current.displayBadges,
+    theme: { ...DEFAULT_THEME },
+    blocks: [
+      {
+        id: newId(),
+        type: 'text',
+        width: 6,
+        content: `hi, i'm ${user.username}! this is my free edit tab ♡`,
+        font: 'cute',
+        size: 'lg',
+        align: 'center',
+      },
+    ],
+    overlays: [],
+  })
 }
 
 export async function saveDisplayedBadges(userId: string, requestedIds: string[]): Promise<string[]> {
@@ -496,7 +813,7 @@ export async function listPreviews(viewerId: string | null): Promise<SitePreview
     .select({ site: sites })
     .from(sites)
     .innerJoin(users, eq(users.id, sites.userId))
-    .where(eq(users.isDemo, false))
+    .where(and(eq(users.isDemo, false), isNull(users.suspendedAt)))
     .orderBy(desc(sites.updatedAt))
     .limit(DIRECTORY_LIMIT)
 
@@ -510,10 +827,11 @@ export async function listRecentPreviews(viewerId: string | null): Promise<SiteP
   const visibleUsers = viewerId
     ? and(
         eq(users.isDemo, false),
+        isNull(users.suspendedAt),
         ne(users.id, viewerId),
         ...(hidden.size > 0 ? [notInArray(sites.userId, [...hidden])] : []),
       )
-    : eq(users.isDemo, false)
+    : and(eq(users.isDemo, false), isNull(users.suspendedAt))
   const rows = await db
     .select({ site: sites })
     .from(sites)
@@ -540,7 +858,8 @@ export async function listNotifications(userId: string): Promise<AppNotification
     })
     .from(notifications)
     .innerJoin(sites, eq(sites.userId, notifications.fromUserId))
-    .where(eq(notifications.userId, userId))
+    .innerJoin(users, eq(users.id, notifications.fromUserId))
+    .where(and(eq(notifications.userId, userId), isNull(users.suspendedAt)))
     .orderBy(desc(notifications.createdAt))
     .limit(30)
 }
@@ -576,7 +895,7 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
       .select(publicUserColumns)
       .from(users)
       .innerJoin(sites, eq(sites.userId, users.id))
-      .where(inArray(users.id, otherIds)),
+      .where(and(inArray(users.id, otherIds), isNull(users.suspendedAt))),
   ])
   const lastByThread = new Map(lastRows.map((m) => [m.threadId, m]))
   const otherById = new Map(others.map((u) => [u.id, u]))

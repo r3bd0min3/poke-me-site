@@ -52,7 +52,7 @@ export function useSite(username: string) {
   const { guestDemo, guestDemoLoaded } = useUI()
   const localSite = guestDemo?.site.username === username ? guestDemo.site : null
   const localData: SiteDetail | undefined = localSite
-    ? { site: localSite, pokeStatus: 'self', threadId: null, receivedPokeCount: 0 }
+    ? { site: localSite, displayedBadges: [], pokeStatus: 'self', threadId: null, receivedPokeCount: 0 }
     : undefined
   const result = useSWR<SiteDetail>(
     guestDemoLoaded && !guestDemo ? `/api/sites/${encodeURIComponent(username)}` : null,

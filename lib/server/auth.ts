@@ -4,7 +4,7 @@ import { and, eq, lt } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { db } from './db'
-import { sessions } from './db/schema'
+import { sessions, users } from './db/schema'
 
 const COOKIE = 'pokeme_session'
 const SESSION_DAYS = 30
@@ -19,11 +19,17 @@ export async function getSessionUserId(): Promise<string | null> {
   const token = store.get(COOKIE)?.value
   if (!token) return null
   const [row] = await db
-    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt })
+    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt, suspendedAt: users.suspendedAt })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(eq(sessions.tokenHash, hashToken(token)))
     .limit(1)
-  return row && row.expiresAt > Date.now() ? row.userId : null
+  if (!row || row.expiresAt <= Date.now()) return null
+  if (row.suspendedAt !== null) {
+    await db.delete(sessions).where(eq(sessions.userId, row.userId))
+    return null
+  }
+  return row.userId
 }
 
 export async function startSession(userId: string) {

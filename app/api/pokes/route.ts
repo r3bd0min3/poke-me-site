@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as { username?: unknown; confirmAgeGap?: unknown } | null
   const target = typeof body?.username === 'string' ? await findUserByUsername(body.username) : undefined
-  if (!target || (await isBlockedBetween(userId, target.id))) return jsonError('User not found', 404)
+  if (!target || target.suspendedAt !== null || (await isBlockedBetween(userId, target.id))) return jsonError('User not found', 404)
   if (target.id === userId) return jsonError("You can't poke yourself (nice try)", 400)
 
   // Warn (don't block) when the youngest allowed age and someone 17+ are involved, in either direction.

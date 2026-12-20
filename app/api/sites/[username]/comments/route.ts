@@ -15,7 +15,7 @@ const COMMENT_LIMIT = 500
 async function targetUser(username: string) {
   const user = await findUserByUsername(username)
   const site = user ? await getSite(user.id) : null
-  return user && site ? { user, site } : null
+  return user && user.suspendedAt === null && site ? { user, site } : null
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ username: string }> }) {

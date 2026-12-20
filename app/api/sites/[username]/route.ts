@@ -7,6 +7,7 @@ import {
   getReceivedPokeCount,
   getSite,
   isBlockedBetween,
+  listDisplayedBadges,
 } from '@/lib/server/store'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ username: string }> }) {
@@ -14,13 +15,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ use
   const viewerId = await getSessionUserId()
   const user = await findUserByUsername(username)
   const site = user ? await getSite(user.id) : null
-  if (!user || !site || (viewerId && (await isBlockedBetween(viewerId, user.id)))) {
+  if (!user || user.suspendedAt !== null || !site || (viewerId && (await isBlockedBetween(viewerId, user.id)))) {
     return jsonError('This Poke Site does not exist', 404)
   }
-  const [pokeStatus, receivedPokeCount] = await Promise.all([
+  const [pokeStatus, receivedPokeCount, displayedBadges] = await Promise.all([
     getPokeStatus(viewerId, user.id),
     site.showPokeCount ? getReceivedPokeCount(user.id) : null,
+    listDisplayedBadges(user.id),
   ])
   const threadId = viewerId && pokeStatus === 'mutual' ? ((await findThread(viewerId, user.id))?.id ?? null) : null
-  return NextResponse.json({ site, pokeStatus, threadId, receivedPokeCount })
+  return NextResponse.json({ site, displayedBadges, pokeStatus, threadId, receivedPokeCount })
 }

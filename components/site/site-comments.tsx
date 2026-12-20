@@ -111,7 +111,13 @@ export function SiteComments({
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold">
-                        {comment.authorDisplayName} <span className="font-normal opacity-65">@{comment.authorUsername} · {new Date(comment.createdAt).toLocaleString()}</span>
+                        {comment.authorDisplayName}{' '}
+                        {comment.authorIsOwner && (
+                          <span className="rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-primary">
+                            OWNER
+                          </span>
+                        )}{' '}
+                        <span className="font-normal opacity-65">@{comment.authorUsername} · {new Date(comment.createdAt).toLocaleString()}</span>
                       </p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>
                     </div>
