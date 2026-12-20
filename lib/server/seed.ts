@@ -11,6 +11,7 @@ type SeedSite = Omit<
   | 'showPokeCount'
   | 'commentsEnabled'
   | 'otherLinks'
+  | 'displayBadges'
 >
 
 export const DEMO_PASSWORD = 'demo1234'

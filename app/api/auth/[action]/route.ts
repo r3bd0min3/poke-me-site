@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { CREATOR_USERNAME } from '@/lib/badges'
 import { clearSessionCookie, DEMO_ENABLED, endSession, getSessionUserId, jsonError, startSession } from '@/lib/server/auth'
 import { checkPassword } from '@/lib/server/password'
 import { clientIp, hashSubject, limit } from '@/lib/server/rate-limit'
@@ -14,8 +15,6 @@ import {
 import { deleteUserMedia, UserMediaDeletionError } from '@/lib/server/storage'
 
 const USERNAME = /^[a-zA-Z0-9_]{4,20}$/
-const CREATOR_USERNAME = 'reb'
-
 async function readCredentials(request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   const username = typeof body?.username === 'string' ? body.username.trim() : ''
@@ -42,7 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const tooMany = await limit(['signup', 'signupDay'], hashSubject(clientIp(request)))
     if (tooMany) return tooMany
     const { username, password } = await readCredentials(request)
-    if (!(USERNAME.test(username) || username.toLowerCase() === CREATOR_USERNAME)) return jsonError('Usernames are 4–20 letters, numbers or underscores. The creator username @reb is reserved.', 400)
+    if (!(USERNAME.test(username) || username.toLowerCase() === CREATOR_USERNAME)) return jsonError('Usernames are 4–20 letters, numbers or underscores. The creator username is reserved.', 400)
     if (username.toLowerCase() === CREATOR_USERNAME && (await findUserByUsername(CREATOR_USERNAME))) return jsonError('The creator username @reb is reserved and unavailable.', 409)
     if (password.length < 8 || password.length > 128) return jsonError('Password must be 8–128 characters', 400)
     if (await findUserByUsername(username)) return jsonError('That username is taken', 409)

@@ -42,6 +42,17 @@ function makeBlock(type: BlockType): Block {
       return { id, type, width: 2, src: '', alt: '', rotate: 0 }
     case 'music':
       return { id, type, width: 4, source: 'youtube', ref: '', title: '', style: 'classic' }
+    case 'playlist':
+      return {
+        id,
+        type,
+        width: 6,
+        heading: 'My playlist',
+        tracks: [],
+        backgroundColor: '#fff0f6',
+        textColor: '#52132f',
+        borderColor: '#e45c91',
+      }
     case 'shelf':
       return { id, type, width: 6, heading: 'Currently watching', items: [] }
   }
@@ -51,6 +62,7 @@ const ADD_OPTIONS: { type: BlockType; label: string; icon: React.ReactNode }[] =
   { type: 'text', label: 'Text box', icon: <Type /> },
   { type: 'sticker', label: 'Sticker / image', icon: <ImageIcon /> },
   { type: 'music', label: 'Music player', icon: <Music /> },
+  { type: 'playlist', label: 'Playlist', icon: <Music /> },
   { type: 'shelf', label: 'Movie / series shelf', icon: <Film /> },
 ]
 
@@ -147,7 +159,7 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
                   />
                   <DropdownMenuContent align="end">
                     <DropdownMenuGroup>
-                      {ADD_OPTIONS.map((o) => (
+                      {ADD_OPTIONS.filter((option) => option.type !== 'playlist' || !view.blocks.some((block) => block.type === 'playlist')).map((o) => (
                         <DropdownMenuItem key={o.type} onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, makeBlock(o.type)] })}>
                           {o.icon}
                           {o.label}

@@ -36,6 +36,21 @@ export interface MusicBlock extends BaseBlock {
   title: string
 }
 
+export interface PlaylistTrack {
+  id: string
+  source: 'youtube' | 'spotify'
+  ref: string
+}
+
+export interface PlaylistBlock extends BaseBlock {
+  type: 'playlist'
+  heading: string
+  tracks: PlaylistTrack[]
+  backgroundColor: string
+  textColor: string
+  borderColor: string
+}
+
 export interface ShelfItem {
   id: string
   title: string
@@ -50,8 +65,28 @@ export interface ShelfBlock extends BaseBlock {
   items: ShelfItem[]
 }
 
-export type Block = TextBlock | StickerBlock | MusicBlock | ShelfBlock
+export type Block = TextBlock | StickerBlock | MusicBlock | PlaylistBlock | ShelfBlock
 export type BlockType = Block['type']
+
+export type BadgeRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
+export type BadgeMetric = 'comments' | 'pokesGiven' | 'pokesReceived'
+
+export interface BadgeDefinition {
+  id: string
+  title: string
+  description: string
+  kind: 'creator' | 'beta' | BadgeMetric
+  rarity: BadgeRarity
+  threshold?: number
+  verified?: boolean
+}
+
+export interface BadgeCollectionEntry extends BadgeDefinition {
+  earned: boolean
+  current: number
+  earnedAt: number | null
+  displayed: boolean
+}
 
 export interface Theme {
   background: string
@@ -105,6 +140,7 @@ export interface PokeSite {
   tags: string[]
   socials: SocialLink[]
   otherLinks: SocialLink[]
+  displayBadges: string[]
   theme: Theme
   blocks: Block[]
   overlays: Overlay[]

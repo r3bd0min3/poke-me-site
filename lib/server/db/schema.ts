@@ -59,6 +59,7 @@ export const sites = pgTable(
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     socials: jsonb('socials').$type<SocialLink[]>().notNull().default([]),
     otherLinks: jsonb('other_links').$type<SocialLink[]>().notNull().default([]),
+    displayBadges: jsonb('display_badges').$type<string[]>().notNull().default([]),
     theme: jsonb('theme').$type<Theme>().notNull(),
     blocks: jsonb('blocks').$type<Block[]>().notNull().default([]),
     overlays: jsonb('overlays').$type<Overlay[]>().notNull().default([]),
@@ -202,4 +203,19 @@ export const rateLimits = pgTable(
     count: integer('count').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limits_window_idx').on(t.windowStart)],
+)
+
+export const userBadges = pgTable(
+  'user_badges',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    badgeId: text('badge_id').notNull(),
+    earnedAt: ms('earned_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.badgeId] }),
+    index('user_badges_badge_idx').on(t.badgeId),
+  ],
 )

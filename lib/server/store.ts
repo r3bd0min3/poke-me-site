@@ -3,6 +3,8 @@ import { and, count, desc, eq, inArray, notInArray, ne, or, sql } from 'drizzle-
 import { DEFAULT_THEME, buildSearchText, isStandardSexuality, newId } from '../site-utils'
 import type {
   AppNotification,
+  BadgeCollectionEntry,
+  BadgeMetric,
   BlockedUser,
   ChatMessage,
   ChatSummary,
@@ -13,8 +15,9 @@ import type {
   SiteComment,
   SitePreview,
 } from '../types'
+import { BADGE_DEFINITIONS, CREATOR_BADGE, CREATOR_USERNAME } from '../badges'
 import { db } from './db'
-import { messages, notifications, pokes, siteComments, sites, threads, userBlocks, users } from './db/schema'
+import { messages, notifications, pokes, siteComments, sites, threads, userBadges, userBlocks, users } from './db/schema'
 import { hashPassword } from './password'
 
 export type UserRecord = typeof users.$inferSelect
@@ -27,6 +30,37 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 const orderedPair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a])
+
+type BadgeCounts = Record<BadgeMetric, number>
+
+async function getBadgeCounts(userId: string): Promise<BadgeCounts> {
+  const [commentRows, givenRows, receivedRows] = await Promise.all([
+    db.select({ total: count() }).from(siteComments).where(eq(siteComments.authorId, userId)),
+    db.select({ total: count() }).from(pokes).where(eq(pokes.fromId, userId)),
+    db.select({ total: count() }).from(pokes).where(eq(pokes.toId, userId)),
+  ])
+  return {
+    comments: commentRows[0]?.total ?? 0,
+    pokesGiven: givenRows[0]?.total ?? 0,
+    pokesReceived: receivedRows[0]?.total ?? 0,
+  }
+}
+
+function isProgressBadgeKind(kind: string): kind is BadgeMetric {
+  return kind === 'comments' || kind === 'pokesGiven' || kind === 'pokesReceived'
+}
+
+async function awardProgressBadges(userId: string, counts?: BadgeCounts) {
+  const progress = counts ?? (await getBadgeCounts(userId))
+  const earned = BADGE_DEFINITIONS.filter(
+    (badge) => isProgressBadgeKind(badge.kind) && badge.threshold !== undefined && progress[badge.kind] >= badge.threshold,
+  )
+  if (earned.length === 0) return
+  await db
+    .insert(userBadges)
+    .values(earned.map((badge) => ({ userId, badgeId: badge.id, earnedAt: Date.now() })))
+    .onConflictDoNothing()
+}
 
 function rowToSite(row: typeof sites.$inferSelect): PokeSite {
   const { schemaVersion: _version, searchText: _search, ...site } = row
@@ -107,6 +141,7 @@ export async function createUser(username: string, password: string): Promise<Us
     tags: [],
     socials: [],
     otherLinks: [],
+    displayBadges: ['beta-tester'],
     theme: { ...DEFAULT_THEME },
     blocks: [
       { id: newId(), type: 'text', width: 6, content: `hi, i'm ${username}! this is my free edit tab ♡`, font: 'cute', size: 'lg', align: 'center' },
@@ -118,6 +153,7 @@ export async function createUser(username: string, password: string): Promise<Us
     await db.transaction(async (tx) => {
       await tx.insert(users).values(user)
       await tx.insert(sites).values({ ...site, searchText: buildSearchText(site) })
+      await tx.insert(userBadges).values({ userId: user.id, badgeId: 'beta-tester', earnedAt: now })
     })
   } catch (error) {
     if (isUniqueViolation(error)) throw new UsernameTakenError()
@@ -139,6 +175,26 @@ export async function getAge(userId: string): Promise<number | null> {
 export async function getReceivedPokeCount(userId: string): Promise<number> {
   const [row] = await db.select({ total: count() }).from(pokes).where(eq(pokes.toId, userId))
   return row?.total ?? 0
+}
+
+export async function getBadgeCollection(userId: string): Promise<BadgeCollectionEntry[]> {
+  const [counts, site, user] = await Promise.all([getBadgeCounts(userId), getSite(userId), getUserById(userId)])
+  await awardProgressBadges(userId, counts)
+  const earnedRows = await db.select().from(userBadges).where(eq(userBadges.userId, userId))
+  const earnedById = new Map(earnedRows.map((row) => [row.badgeId, row.earnedAt]))
+  const definitions = user?.username === CREATOR_USERNAME ? [CREATOR_BADGE, ...BADGE_DEFINITIONS] : BADGE_DEFINITIONS
+
+  return definitions.map((badge) => {
+    const earnedAt = badge.kind === 'creator' ? (user?.createdAt ?? null) : (earnedById.get(badge.id) ?? null)
+    const current = isProgressBadgeKind(badge.kind) ? counts[badge.kind] : earnedAt === null ? 0 : 1
+    return {
+      ...badge,
+      earned: earnedAt !== null,
+      current,
+      earnedAt,
+      displayed: badge.kind === 'creator' || (site?.displayBadges.includes(badge.id) ?? false),
+    }
+  })
 }
 
 export async function listSiteComments(siteOwnerId: string, viewerId: string | null): Promise<SiteComment[]> {
@@ -191,6 +247,7 @@ export async function createSiteComment(siteOwnerId: string, authorId: string, t
     text,
     createdAt: Date.now(),
   })
+  await awardProgressBadges(authorId)
 }
 
 export async function deleteSiteComment(
@@ -212,12 +269,21 @@ export async function deleteSiteComment(
 export async function saveSite(userId: string, update: EditableSite): Promise<PokeSite | null> {
   const current = await getSite(userId)
   if (!current) return null
-  const next: PokeSite = { ...current, ...update, updatedAt: Date.now() }
+  const { displayBadges: _displayBadges, ...siteUpdate } = update
+  const next: PokeSite = { ...current, ...siteUpdate, updatedAt: Date.now() }
   await db
     .update(sites)
-    .set({ ...update, searchText: buildSearchText(next), updatedAt: next.updatedAt })
+    .set({ ...siteUpdate, searchText: buildSearchText(next), updatedAt: next.updatedAt })
     .where(eq(sites.userId, userId))
   return next
+}
+
+export async function saveDisplayedBadges(userId: string, requestedIds: string[]): Promise<string[]> {
+  const earnedRows = await db.select({ badgeId: userBadges.badgeId }).from(userBadges).where(eq(userBadges.userId, userId))
+  const earnedBadgeIds = new Set(earnedRows.map((badge) => badge.badgeId))
+  const displayBadges = [...new Set(requestedIds)].filter((badgeId) => earnedBadgeIds.has(badgeId))
+  await db.update(sites).set({ displayBadges, updatedAt: Date.now() }).where(eq(sites.userId, userId))
+  return displayBadges
 }
 
 /* ---------------------------- blocks, pokes, chats ---------------------------- */
@@ -311,6 +377,7 @@ export async function poke(fromId: string, toId: string): Promise<{ status: Poke
       { id: newId('n'), userId: fromId, fromUserId: toId, type: 'mutual', threadId: thread.id, createdAt: now, read: false },
     ])
   })
+  await Promise.all([awardProgressBadges(fromId), awardProgressBadges(toId)])
   return {
     status: await getPokeStatus(fromId, toId),
     threadId: (await findThread(fromId, toId))?.id ?? null,

@@ -30,6 +30,7 @@ export const RULES = {
   // Content (keyed by user)
   save: { limit: 20, windowSec: 5 * 60 },
   saveDay: { limit: 300, windowSec: 24 * 60 * 60 },
+  badgeDisplay: { limit: 30, windowSec: 5 * 60 },
   upload: { limit: 8, windowSec: 10 * 60 },
   uploadDay: { limit: 40, windowSec: 24 * 60 * 60 },
   // External API (keyed by IP)

@@ -20,7 +20,7 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, Ban, LogOut, MessageCircle, MoreHorizontal, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BadgeCheck, Ban, LogOut, MessageCircle, MoreHorizontal, Trash2, UserRound } from 'lucide-react'
 import { DeleteAccountDialog } from '@/components/delete-account-dialog'
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
@@ -122,6 +122,10 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                     <DropdownMenuItem onClick={() => router.push(`/u/${me.username}`)}>
                       <UserRound />
                       My Poke Site
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/badges')}>
+                      <BadgeCheck />
+                      Badge Collection
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setBlockedUsersOpen(true)}>
                       <Ban />
