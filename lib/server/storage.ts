@@ -1,5 +1,5 @@
 import 'server-only'
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { media } from './db/schema'
@@ -41,6 +41,37 @@ export async function saveMedia(id: string, ownerId: string, type: string, bytes
     await db.insert(media).values({ ...base, storage: 'r2', data: null })
   } else {
     await db.insert(media).values({ ...base, storage: 'db', data: Buffer.from(bytes) })
+  }
+}
+
+export class UserMediaDeletionError extends Error {}
+
+export async function deleteUserMedia(ownerId: string): Promise<void> {
+  const ownedMedia = await db
+    .select({ id: media.id, storage: media.storage })
+    .from(media)
+    .where(eq(media.ownerId, ownerId))
+  const objectIds = ownedMedia.filter((item) => item.storage === 'r2').map((item) => item.id)
+  if (objectIds.length === 0) return
+
+  const cfg = r2Config()
+  if (!cfg) {
+    throw new UserMediaDeletionError('Uploaded media storage is unavailable. Your account was not deleted; please try again later.')
+  }
+
+  for (let start = 0; start < objectIds.length; start += 1000) {
+    try {
+      const result = await s3(cfg).send(
+        new DeleteObjectsCommand({
+          Bucket: cfg.bucket,
+          Delete: { Objects: objectIds.slice(start, start + 1000).map((Key) => ({ Key })) },
+        }),
+      )
+      if (result.Errors?.length) throw new Error(`${result.Errors.length} media objects could not be deleted.`)
+    } catch (error) {
+      console.error('Could not remove all account media from R2.', error)
+      throw new UserMediaDeletionError('Could not delete all uploaded files. Your account was not deleted; please try again later.')
+    }
   }
 }
 

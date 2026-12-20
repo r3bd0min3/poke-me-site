@@ -17,6 +17,7 @@ export const RULES = {
   signupDay: { limit: 12, windowSec: 24 * 60 * 60 },
   login: { limit: 30, windowSec: 10 * 60 },
   loginUser: { limit: 8, windowSec: 10 * 60 },
+  accountDelete: { limit: 5, windowSec: 60 * 60 },
   // Social actions (keyed by user)
   poke: { limit: 15, windowSec: 10 * 60 },
   pokeDay: { limit: 80, windowSec: 24 * 60 * 60 },

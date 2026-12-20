@@ -19,10 +19,12 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, Ban, LogOut, MessageCircle, UserRound } from 'lucide-react'
+import { ArrowLeftRight, Ban, LogOut, MessageCircle, Trash2, UserRound } from 'lucide-react'
+import { DeleteAccountDialog } from '@/components/delete-account-dialog'
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   const [blockedUsersOpen, setBlockedUsersOpen] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
   const { me } = useMe()
   const { openAuth, openChat, guestDemo, endGuestDemo } = useUI()
   const demoUsers = useDemoUsers()
@@ -126,6 +128,15 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
+                  {!me.isDemo && (
+                    <>
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleteAccountOpen(true)}>
+                        <Trash2 />
+                        Delete account
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuGroup>
                     <DropdownMenuItem onClick={logout}>
                       <LogOut />
@@ -148,6 +159,7 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         </div>
       </div>
       <BlockedUsersDialog open={blockedUsersOpen} onOpenChange={setBlockedUsersOpen} />
+      <DeleteAccountDialog open={deleteAccountOpen} onOpenChange={setDeleteAccountOpen} />
     </header>
   )
 }

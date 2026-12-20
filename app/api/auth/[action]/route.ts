@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server'
-import { DEMO_ENABLED, endSession, getSessionUserId, jsonError, startSession } from '@/lib/server/auth'
+import { clearSessionCookie, DEMO_ENABLED, endSession, getSessionUserId, jsonError, startSession } from '@/lib/server/auth'
 import { checkPassword } from '@/lib/server/password'
 import { clientIp, hashSubject, limit } from '@/lib/server/rate-limit'
 import {
   UsernameTakenError,
   createUser,
+  deleteUserAccount,
   findUserByUsername,
   getUserById,
   listDemoUsers,
   toPublicUser,
 } from '@/lib/server/store'
+import { deleteUserMedia, UserMediaDeletionError } from '@/lib/server/storage'
 
 const USERNAME = /^[a-zA-Z0-9_]{4,20}$/
 const CREATOR_USERNAME = 'reb'
@@ -71,6 +73,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
 
   if (action === 'logout') {
     await endSession()
+    return NextResponse.json({ ok: true })
+  }
+
+  if (action === 'delete-account') {
+    const userId = await getSessionUserId()
+    if (!userId) return jsonError('Not logged in', 401)
+    const tooMany = await limit(['accountDelete'], userId)
+    if (tooMany) return tooMany
+
+    const { username, password } = await readCredentials(request)
+    const user = await getUserById(userId)
+    if (!user || user.isDemo) return jsonError('This account cannot be deleted.', 403)
+    if (username.toLowerCase() !== user.username || !password || !checkPassword(password, user.salt, user.passwordHash)) {
+      return jsonError('Username or password is incorrect', 401)
+    }
+
+    try {
+      await deleteUserMedia(userId)
+    } catch (error) {
+      if (error instanceof UserMediaDeletionError) return jsonError(error.message, 503)
+      throw error
+    }
+
+    if (!(await deleteUserAccount(userId))) return jsonError('Account could not be found.', 404)
+    await clearSessionCookie()
     return NextResponse.json({ ok: true })
   }
 

@@ -14,6 +14,10 @@ function fmt(sec: number) {
   return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
 }
 
+function youtubeEmbedUrl(videoId: string) {
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?controls=1&playsinline=1&autoplay=0&modestbranding=1&rel=0`
+}
+
 export function MusicBlockView({ block }: { block: MusicBlock }) {
   if (!block.ref) return <p className="p-4 text-sm opacity-70">No song yet — edit this block to add one.</p>
   return block.source === 'youtube' ? <YouTubeMini block={block} /> : <RetroPlayer block={block} />
@@ -23,7 +27,7 @@ function YouTubeMini({ block }: { block: MusicBlock }) {
   const shell = block.style === 'vinyl' ? 'rounded-full border-4 p-3' : block.style === 'cassette' ? 'rounded-md border-4 p-2' : block.style === 'neon' ? 'rounded-xl border-2 shadow-[0_0_18px_currentColor] p-3' : 'rounded-xl border-2 p-3'
   return (
     <div className={`flex items-center gap-3 ${shell}`} style={{ borderColor: 'currentColor', background: block.style === 'minimal' ? 'transparent' : undefined }}>
-      <iframe className={`aspect-video w-36 shrink-0 ${block.style === 'vinyl' ? 'rounded-full' : 'rounded-md'}`} style={{ border: '1px solid currentColor' }} src={`https://www.youtube-nocookie.com/embed/${block.ref}?modestbranding=1&rel=0`} title={block.title || 'YouTube player'} allow="autoplay; encrypted-media; picture-in-picture" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+      <iframe className={`aspect-video w-36 shrink-0 ${block.style === 'vinyl' ? 'rounded-full' : 'rounded-md'}`} style={{ border: '1px solid currentColor' }} src={youtubeEmbedUrl(block.ref)} title={block.title || 'YouTube player'} allow="autoplay; encrypted-media; picture-in-picture" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
       <div className="min-w-0 flex-1">
         <p className="text-[10px] font-bold tracking-[.2em] uppercase opacity-60">{block.style === 'cassette' ? 'SIDE A • PLAYING' : block.style === 'vinyl' ? '♫ vinyl selection' : block.style === 'neon' ? 'NOW TRANSMITTING' : 'Now playing'}</p>
         <p className="line-clamp-2 leading-snug font-semibold">{block.title || 'YouTube track'}</p>
@@ -96,6 +100,7 @@ export function MusicBlockEditor({ block, onChange }: { block: MusicBlock; onCha
   const [url, setUrl] = useState(block.source === 'youtube' && block.ref ? `https://youtu.be/${block.ref}` : '')
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const previewId = extractYouTubeId(url)
 
   async function onFile(file: File | undefined) {
     if (!file) return
@@ -139,6 +144,19 @@ export function MusicBlockEditor({ block, onChange }: { block: MusicBlock; onCha
         />
         {url && !extractYouTubeId(url) && <span className="text-destructive">{"That doesn't look like a YouTube link"}</span>}
       </label>
+      {previewId && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs font-medium">YouTube preview</p>
+          <iframe
+            className="aspect-video w-full rounded-md border-2 border-border"
+            src={youtubeEmbedUrl(previewId)}
+            title={`${block.title || 'YouTube track'} preview`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      )}
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border/30" />
         or

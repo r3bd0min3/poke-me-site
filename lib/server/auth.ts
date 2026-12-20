@@ -55,6 +55,11 @@ export async function endSession() {
   store.delete(COOKIE)
 }
 
+export async function clearSessionCookie() {
+  const store = await cookies()
+  store.delete(COOKIE)
+}
+
 export function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status })
 }

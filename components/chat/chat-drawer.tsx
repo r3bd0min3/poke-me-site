@@ -1,13 +1,20 @@
 'use client'
 
-import { ArrowLeft, Ban, ShieldAlert } from 'lucide-react'
+import { ArrowLeft, Ban, ShieldAlert, Smile } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useChats, useMe, useMessages } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
+
+const CHAT_EMOJIS = ['😀', '😂', '🥰', '😍', '😎', '😭', '🥺', '😊', '✨', '❤️', '💕', '💖', '🎉', '👍', '👎', '👏', '🙏', '👋', '🔥', '🌈', '🫶', '💀', '🤔', '🙌', '💃', '🦋', '🐸', '😺', '😴', '☕', '🎶', '💌']
+
+function formatMessageDateTime(timestamp: number) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
+}
 
 interface Props {
   open: boolean
@@ -102,7 +109,9 @@ function ChatThread({
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmBlock, setConfirmBlock] = useState(false)
+  const [emojiOpen, setEmojiOpen] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const messages = data?.messages ?? []
 
   useEffect(() => {
@@ -121,6 +130,26 @@ function ChatThread({
       setText(value)
       setNotice(err instanceof Error ? err.message : 'Could not send')
     }
+  }
+
+  function insertEmoji(emoji: string) {
+    const textarea = textareaRef.current
+    const start = textarea?.selectionStart ?? text.length
+    const end = textarea?.selectionEnd ?? text.length
+    const nextText = `${text.slice(0, start)}${emoji}${text.slice(end)}`
+    if (nextText.length > 1000) {
+      setNotice('Messages are limited to 1000 characters.')
+      return
+    }
+
+    const cursor = start + emoji.length
+    setText(nextText)
+    setNotice(null)
+    setEmojiOpen(false)
+    requestAnimationFrame(() => {
+      textarea?.focus()
+      textarea?.setSelectionRange(cursor, cursor)
+    })
   }
 
   function rejectFiles(event: React.ClipboardEvent | React.DragEvent) {
@@ -176,7 +205,13 @@ function ChatThread({
                 mine ? 'self-end rounded-br-sm bg-primary text-primary-foreground' : 'self-start rounded-bl-sm bg-card'
               }`}
             >
-              {m.text}
+              <span>{m.text}</span>
+              <time
+                dateTime={new Date(m.createdAt).toISOString()}
+                className={`mt-1 block text-[10px] leading-tight ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}
+              >
+                {formatMessageDateTime(m.createdAt)}
+              </time>
             </li>
           )
         })}
@@ -200,6 +235,7 @@ function ChatThread({
           </label>
           <textarea
             id="chat-input"
+            ref={textareaRef}
             rows={1}
             maxLength={1000}
             value={text}
@@ -216,6 +252,32 @@ function ChatThread({
             placeholder="Type a message (text only)"
             className="min-h-10 flex-1 resize-none rounded-lg border-2 border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
+          <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+            <PopoverTrigger
+              render={
+                <Button type="button" variant="outline" size="icon" className="h-10 shrink-0 border-2" aria-label="Choose an emoji">
+                  <Smile />
+                </Button>
+              }
+            />
+            <PopoverContent side="top" align="end" className="w-72 border-2 border-border ink-shadow">
+              <p className="px-1 text-xs font-semibold">Choose an emoji</p>
+              <div className="grid grid-cols-8 gap-1">
+                {CHAT_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Insert ${emoji}`}
+                    title={emoji}
+                    onClick={() => insertEmoji(emoji)}
+                    className="flex size-8 items-center justify-center rounded-md text-lg hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
           <Button type="submit" className="h-auto border-2 border-border" disabled={!text.trim()}>
             Send
           </Button>

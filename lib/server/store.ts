@@ -67,6 +67,11 @@ export async function getUserById(id: string): Promise<UserRecord | undefined> {
   return row
 }
 
+export async function deleteUserAccount(id: string): Promise<boolean> {
+  const [deleted] = await db.delete(users).where(eq(users.id, id)).returning({ id: users.id })
+  return Boolean(deleted)
+}
+
 export async function findUserByUsername(username: string): Promise<UserRecord | undefined> {
   const [row] = await db.select().from(users).where(eq(users.username, username.toLowerCase())).limit(1)
   return row
