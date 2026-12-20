@@ -1,0 +1,1 @@
+ALTER TABLE "sites" ADD COLUMN "custom_sexuality_image" text DEFAULT '' NOT NULL;
