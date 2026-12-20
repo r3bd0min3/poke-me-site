@@ -245,11 +245,12 @@ export interface SiteComment {
 
 export interface AppNotification {
   id: string
-  type: 'poke' | 'mutual'
+  type: 'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded'
   fromUsername: string
   fromDisplayName: string
   threadId: string | null
   pokedBack: boolean
+  badgeTitle: string | null
   createdAt: number
   read: boolean
 }

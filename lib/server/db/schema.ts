@@ -175,8 +175,9 @@ export const notifications = pgTable(
     fromUserId: text('from_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'poke' | 'mutual'>().notNull(),
+    type: text('type').$type<'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded'>().notNull(),
     threadId: text('thread_id').references(() => threads.id, { onDelete: 'set null' }),
+    badgeTitle: text('badge_title'),
     createdAt: ms('created_at').notNull(),
     read: boolean('read').notNull().default(false),
   },

@@ -21,7 +21,7 @@ import type {
   SiteComment,
   SitePreview,
 } from '../types'
-import { BADGE_DEFINITIONS, CREATOR_BADGE, CREATOR_USERNAME } from '../badges'
+import { BADGE_BY_ID, BADGE_DEFINITIONS, CREATOR_BADGE, CREATOR_USERNAME } from '../badges'
 import { db } from './db'
 import {
   adminAuditLog,
@@ -140,10 +140,32 @@ async function awardProgressBadges(userId: string, counts?: BadgeCounts) {
     (badge) => isProgressBadgeKind(badge.kind) && badge.threshold !== undefined && progress[badge.kind] >= badge.threshold,
   )
   if (earned.length === 0) return
-  await db
-    .insert(userBadges)
-    .values(earned.map((badge) => ({ userId, badgeId: badge.id, earnedAt: Date.now() })))
-    .onConflictDoNothing()
+  await db.transaction(async (tx) => {
+    const earnedAt = Date.now()
+    const newlyEarned = await tx
+      .insert(userBadges)
+      .values(earned.map((badge) => ({ userId, badgeId: badge.id, earnedAt })))
+      .onConflictDoNothing()
+      .returning({ badgeId: userBadges.badgeId })
+    if (newlyEarned.length === 0) return
+
+    await tx.insert(notifications).values(
+      newlyEarned.map(({ badgeId }) => {
+        const badge = BADGE_BY_ID.get(badgeId)
+        if (!badge) throw new Error(`Missing badge definition for ${badgeId}`)
+        return {
+          id: newId('n'),
+          userId,
+          fromUserId: userId,
+          type: 'badge_earned' as const,
+          threadId: null,
+          badgeTitle: badge.title,
+          createdAt: earnedAt,
+          read: false,
+        }
+      }),
+    )
+  })
 }
 
 function rowToSite(row: typeof sites.$inferSelect): PokeSite {
@@ -200,6 +222,8 @@ export async function findUserByUsername(username: string): Promise<UserRecord |
 
 export async function createUser(username: string, password: string): Promise<UserRecord> {
   if (username.toLowerCase() === CREATOR_USERNAME) throw new UsernameTakenError()
+  const betaBadge = BADGE_BY_ID.get('beta-tester')
+  if (!betaBadge) throw new Error('Missing beta-tester badge definition')
   const now = Date.now()
   const user: UserRecord = {
     id: newId('u'),
@@ -243,7 +267,17 @@ export async function createUser(username: string, password: string): Promise<Us
     await db.transaction(async (tx) => {
       await tx.insert(users).values(user)
       await tx.insert(sites).values({ ...site, searchText: buildSearchText(site) })
-      await tx.insert(userBadges).values({ userId: user.id, badgeId: 'beta-tester', earnedAt: now })
+      await tx.insert(userBadges).values({ userId: user.id, badgeId: betaBadge.id, earnedAt: now })
+      await tx.insert(notifications).values({
+        id: newId('n'),
+        userId: user.id,
+        fromUserId: user.id,
+        type: 'badge_earned',
+        threadId: null,
+        badgeTitle: betaBadge.title,
+        createdAt: now,
+        read: false,
+      })
     })
   } catch (error) {
     if (isUniqueViolation(error)) throw new UsernameTakenError()
@@ -365,16 +399,38 @@ export async function createCustomBadge(
   return badge
 }
 
-export async function grantCustomBadge(userId: string, badgeId: string): Promise<'granted' | 'already_earned' | 'not_found'> {
-  const [badge] = await db.select({ id: customBadges.id }).from(customBadges).where(eq(customBadges.id, badgeId)).limit(1)
+export async function grantCustomBadge(
+  userId: string,
+  badgeId: string,
+  awardedById: string,
+): Promise<'granted' | 'already_earned' | 'not_found'> {
+  const [badge] = await db
+    .select({ id: customBadges.id, title: customBadges.title })
+    .from(customBadges)
+    .where(eq(customBadges.id, badgeId))
+    .limit(1)
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1)
   if (!badge || !user) return 'not_found'
-  const [inserted] = await db
-    .insert(userBadges)
-    .values({ userId, badgeId, earnedAt: Date.now() })
-    .onConflictDoNothing()
-    .returning({ badgeId: userBadges.badgeId })
-  return inserted ? 'granted' : 'already_earned'
+  return db.transaction(async (tx) => {
+    const earnedAt = Date.now()
+    const [inserted] = await tx
+      .insert(userBadges)
+      .values({ userId, badgeId, earnedAt })
+      .onConflictDoNothing()
+      .returning({ badgeId: userBadges.badgeId })
+    if (!inserted) return 'already_earned'
+    await tx.insert(notifications).values({
+      id: newId('n'),
+      userId,
+      fromUserId: awardedById,
+      type: 'custom_badge_awarded',
+      threadId: null,
+      badgeTitle: badge.title,
+      createdAt: earnedAt,
+      read: false,
+    })
+    return 'granted'
+  })
 }
 
 export async function revokeCustomBadge(userId: string, badgeId: string): Promise<boolean> {
@@ -873,6 +929,7 @@ export async function listNotifications(userId: string): Promise<AppNotification
         where ${pokes.fromId} = ${userId}
           and ${pokes.toId} = ${notifications.fromUserId}
       )`,
+      badgeTitle: notifications.badgeTitle,
       createdAt: notifications.createdAt,
       read: notifications.read,
     })

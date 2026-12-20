@@ -50,15 +50,22 @@ export function NotificationBell() {
       return
     }
     const newNotifications = notifications.filter((notification) => !seen.current?.has(notification.id))
-    if (newNotifications.length > 0) {
-      playSound(newNotifications.some((notification) => notification.type === 'mutual') ? 'mutual' : 'poke')
-    }
+    if (newNotifications.some((notification) => notification.type === 'mutual')) playSound('mutual')
+    else if (newNotifications.some((notification) => notification.type === 'poke')) playSound('poke')
     for (const n of newNotifications) {
       seen.current.add(n.id)
       if (n.type === 'poke') toast(`${n.fromDisplayName} poked you!`, { description: 'Poke back to unlock chat.' })
-      else
+      else if (n.type === 'mutual')
         toast.success(`It's mutual with ${n.fromDisplayName}!`, {
           action: n.threadId ? { label: 'Open chat', onClick: () => openChat(n.threadId) } : undefined,
+        })
+      else if (n.type === 'custom_badge_awarded')
+        toast.success(`The owner awarded you the custom badge ${n.badgeTitle ?? 'a badge'}.`, {
+          description: "It's now in your badge collection.",
+        })
+      else
+        toast.success(`You received ${n.badgeTitle ?? 'a badge'}!`, {
+          description: "It's now in your badge collection.",
         })
     }
   }, [notifications, loaded, me, openChat, playSound])
@@ -144,13 +151,33 @@ export function NotificationBell() {
                 <li key={n.id} className="flex items-center gap-3 border-b border-border/20 px-4 py-3 last:border-0">
                   <span className={`size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-primary'}`} aria-hidden />
                   <div className="flex-1 text-sm leading-relaxed">
-                    <Link
-                      href={`/u/${encodeURIComponent(n.fromUsername)}`}
-                      className="font-semibold underline-offset-4 hover:underline"
-                    >
-                      {n.fromDisplayName}
-                    </Link>{' '}
-                    {n.type === 'poke' ? 'poked you' : 'poked you back — chat unlocked!'}
+                    {n.type === 'badge_earned' ? (
+                      <>
+                        You received <strong>{n.badgeTitle ?? 'a badge'}</strong>! It&apos;s now in your{' '}
+                        <Link href="/badges" className="font-semibold underline-offset-4 hover:underline">
+                          badge collection
+                        </Link>
+                        .
+                      </>
+                    ) : n.type === 'custom_badge_awarded' ? (
+                      <>
+                        The owner awarded you the custom badge <strong>{n.badgeTitle ?? 'a badge'}</strong>. It&apos;s now in your{' '}
+                        <Link href="/badges" className="font-semibold underline-offset-4 hover:underline">
+                          badge collection
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        <Link
+                          href={`/u/${encodeURIComponent(n.fromUsername)}`}
+                          className="font-semibold underline-offset-4 hover:underline"
+                        >
+                          {n.fromDisplayName}
+                        </Link>{' '}
+                        {n.type === 'poke' ? 'poked you' : 'poked you back — chat unlocked!'}
+                      </>
+                    )}
                     <span className="block text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
                   </div>
                   {n.type === 'poke' ? (

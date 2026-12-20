@@ -57,6 +57,13 @@
       "when": 1797791721650,
       "tag": "0007_lucky_morlun",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797800765949,
+      "tag": "0008_square_mockingbird",
+      "breakpoints": true
     }
   ]
 }

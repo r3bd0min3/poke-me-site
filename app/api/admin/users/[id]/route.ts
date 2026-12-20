@@ -107,7 +107,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     case 'grant-badge': {
       const badgeId = typeof body.badgeId === 'string' ? body.badgeId : ''
       if (!badgeId || badgeId.length > 60) return jsonError('Choose a valid custom badge', 400)
-      const result = await grantCustomBadge(id, badgeId)
+      const result = await grantCustomBadge(id, badgeId, access.userId)
       if (result === 'not_found') return jsonError('Account or custom badge not found', 404)
       if (result === 'granted') {
         await writeAdminAudit(access.userId, 'badge.awarded', id, target.username, { badgeId })
