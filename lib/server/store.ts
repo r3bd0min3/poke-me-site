@@ -1,0 +1,534 @@
+import 'server-only'
+import { and, count, desc, eq, inArray, notInArray, ne, or, sql } from 'drizzle-orm'
+import { DEFAULT_THEME, buildSearchText, isStandardSexuality, newId } from '../site-utils'
+import type {
+  AppNotification,
+  BlockedUser,
+  ChatMessage,
+  ChatSummary,
+  EditableSite,
+  PokeSite,
+  PokeStatus,
+  PublicUser,
+  SiteComment,
+  SitePreview,
+} from '../types'
+import { db } from './db'
+import { messages, notifications, pokes, siteComments, sites, threads, userBlocks, users } from './db/schema'
+import { hashPassword } from './password'
+
+export type UserRecord = typeof users.$inferSelect
+
+export class UsernameTakenError extends Error {}
+
+function isUniqueViolation(error: unknown): boolean {
+  const e = error as { code?: string; cause?: { code?: string } }
+  return e?.code === '23505' || e?.cause?.code === '23505'
+}
+
+const orderedPair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a])
+
+function rowToSite(row: typeof sites.$inferSelect): PokeSite {
+  const { schemaVersion: _version, searchText: _search, ...site } = row
+  return site
+}
+
+const publicUserColumns = {
+  id: users.id,
+  username: users.username,
+  displayName: sites.displayName,
+  avatar: sites.avatar,
+  isDemo: users.isDemo,
+}
+
+/* ------------------------------ users & sites ------------------------------ */
+
+export async function toPublicUser(userId: string): Promise<PublicUser | null> {
+  const [row] = await db
+    .select(publicUserColumns)
+    .from(users)
+    .innerJoin(sites, eq(sites.userId, users.id))
+    .where(eq(users.id, userId))
+    .limit(1)
+  return row ?? null
+}
+
+export async function listDemoUsers(): Promise<PublicUser[]> {
+  return db
+    .select(publicUserColumns)
+    .from(users)
+    .innerJoin(sites, eq(sites.userId, users.id))
+    .where(eq(users.isDemo, true))
+    .orderBy(users.createdAt)
+}
+
+export async function getUserById(id: string): Promise<UserRecord | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1)
+  return row
+}
+
+export async function findUserByUsername(username: string): Promise<UserRecord | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.username, username.toLowerCase())).limit(1)
+  return row
+}
+
+export async function createUser(username: string, password: string): Promise<UserRecord> {
+  const now = Date.now()
+  const user: UserRecord = {
+    id: newId('u'),
+    username: username.toLowerCase(),
+    ...hashPassword(password),
+    isDemo: false,
+    createdAt: now,
+  }
+  const site: PokeSite = {
+    userId: user.id,
+    username: user.username,
+    displayName: username,
+    avatar: '',
+    bio: '',
+    age: null,
+    pronouns: '',
+    sexuality: '',
+    sexualityFlag: 'rainbow',
+    customSexualityImage: '',
+    showSexualityFlag: true,
+    showPokeCount: true,
+    commentsEnabled: false,
+    languages: [],
+    mbti: '',
+    avatarShape: 'circle',
+    fandoms: [],
+    tags: [],
+    socials: [],
+    otherLinks: [],
+    theme: { ...DEFAULT_THEME },
+    blocks: [
+      { id: newId(), type: 'text', width: 6, content: `hi, i'm ${username}! this is my free edit tab ♡`, font: 'cute', size: 'lg', align: 'center' },
+    ],
+    overlays: [],
+    updatedAt: now,
+  }
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values(user)
+      await tx.insert(sites).values({ ...site, searchText: buildSearchText(site) })
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new UsernameTakenError()
+    throw error
+  }
+  return user
+}
+
+export async function getSite(userId: string): Promise<PokeSite | null> {
+  const [row] = await db.select().from(sites).where(eq(sites.userId, userId)).limit(1)
+  return row ? rowToSite(row) : null
+}
+
+export async function getAge(userId: string): Promise<number | null> {
+  const [row] = await db.select({ age: sites.age }).from(sites).where(eq(sites.userId, userId)).limit(1)
+  return row?.age ?? null
+}
+
+export async function getReceivedPokeCount(userId: string): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(pokes).where(eq(pokes.toId, userId))
+  return row?.total ?? 0
+}
+
+export async function listSiteComments(siteOwnerId: string, viewerId: string | null): Promise<SiteComment[]> {
+  const principals = new Set([siteOwnerId, ...(viewerId ? [viewerId] : [])])
+  const blockRows = await db
+    .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+    .from(userBlocks)
+    .where(
+      viewerId
+        ? or(
+            eq(userBlocks.blockerId, siteOwnerId),
+            eq(userBlocks.blockedId, siteOwnerId),
+            eq(userBlocks.blockerId, viewerId),
+            eq(userBlocks.blockedId, viewerId),
+          )
+        : or(eq(userBlocks.blockerId, siteOwnerId), eq(userBlocks.blockedId, siteOwnerId)),
+    )
+  const hiddenAuthors = new Set<string>()
+  for (const block of blockRows) {
+    if (principals.has(block.blockerId)) hiddenAuthors.add(block.blockedId)
+    if (principals.has(block.blockedId)) hiddenAuthors.add(block.blockerId)
+  }
+  const where = hiddenAuthors.size
+    ? and(eq(siteComments.siteOwnerId, siteOwnerId), notInArray(siteComments.authorId, [...hiddenAuthors]))
+    : eq(siteComments.siteOwnerId, siteOwnerId)
+  const rows = await db
+    .select({
+      id: siteComments.id,
+      authorId: siteComments.authorId,
+      authorUsername: users.username,
+      authorDisplayName: sites.displayName,
+      authorAvatar: sites.avatar,
+      text: siteComments.text,
+      createdAt: siteComments.createdAt,
+    })
+    .from(siteComments)
+    .innerJoin(users, eq(users.id, siteComments.authorId))
+    .innerJoin(sites, eq(sites.userId, siteComments.authorId))
+    .where(where)
+    .orderBy(desc(siteComments.createdAt))
+    .limit(50)
+  return rows
+}
+
+export async function createSiteComment(siteOwnerId: string, authorId: string, text: string) {
+  await db.insert(siteComments).values({
+    id: newId('c'),
+    siteOwnerId,
+    authorId,
+    text,
+    createdAt: Date.now(),
+  })
+}
+
+export async function deleteSiteComment(
+  commentId: string,
+  siteOwnerId: string,
+  viewerId: string,
+): Promise<'deleted' | 'not_found' | 'forbidden'> {
+  const [comment] = await db
+    .select({ authorId: siteComments.authorId, siteOwnerId: siteComments.siteOwnerId })
+    .from(siteComments)
+    .where(and(eq(siteComments.id, commentId), eq(siteComments.siteOwnerId, siteOwnerId)))
+    .limit(1)
+  if (!comment) return 'not_found'
+  if (comment.authorId !== viewerId && comment.siteOwnerId !== viewerId) return 'forbidden'
+  await db.delete(siteComments).where(eq(siteComments.id, commentId))
+  return 'deleted'
+}
+
+export async function saveSite(userId: string, update: EditableSite): Promise<PokeSite | null> {
+  const current = await getSite(userId)
+  if (!current) return null
+  const next: PokeSite = { ...current, ...update, updatedAt: Date.now() }
+  await db
+    .update(sites)
+    .set({ ...update, searchText: buildSearchText(next), updatedAt: next.updatedAt })
+    .where(eq(sites.userId, userId))
+  return next
+}
+
+/* ---------------------------- blocks, pokes, chats ---------------------------- */
+
+export async function isBlockedBetween(a: string, b: string): Promise<boolean> {
+  const [row] = await db
+    .select({ blocker: userBlocks.blockerId })
+    .from(userBlocks)
+    .where(
+      or(
+        and(eq(userBlocks.blockerId, a), eq(userBlocks.blockedId, b)),
+        and(eq(userBlocks.blockerId, b), eq(userBlocks.blockedId, a)),
+      ),
+    )
+    .limit(1)
+  return !!row
+}
+
+export async function findThread(a: string, b: string) {
+  const [lo, hi] = orderedPair(a, b)
+  const [row] = await db
+    .select()
+    .from(threads)
+    .where(and(eq(threads.userA, lo), eq(threads.userB, hi)))
+    .limit(1)
+  return row
+}
+
+export async function getThread(id: string) {
+  const [row] = await db.select().from(threads).where(eq(threads.id, id)).limit(1)
+  return row
+}
+
+export async function getPokeStatus(viewerId: string | null, targetId: string): Promise<PokeStatus> {
+  if (!viewerId) return 'none'
+  if (viewerId === targetId) return 'self'
+  const rows = await db
+    .select({ fromId: pokes.fromId })
+    .from(pokes)
+    .where(
+      or(
+        and(eq(pokes.fromId, viewerId), eq(pokes.toId, targetId)),
+        and(eq(pokes.fromId, targetId), eq(pokes.toId, viewerId)),
+      ),
+    )
+  const sent = rows.some((r) => r.fromId === viewerId)
+  const received = rows.some((r) => r.fromId === targetId)
+  if (sent && received) return 'mutual'
+  if (sent) return 'sent'
+  if (received) return 'received'
+  return 'none'
+}
+
+export async function poke(fromId: string, toId: string): Promise<{ status: PokeStatus; threadId: string | null }> {
+  const [lo, hi] = orderedPair(fromId, toId)
+  await db.transaction(async (tx) => {
+    // Serialize pokes between the same pair, so two simultaneous pokes can't both miss each other
+    // and leave a mutual poke without its chat.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`poke:${lo}:${hi}`}))`)
+    const now = Date.now()
+    const inserted = await tx
+      .insert(pokes)
+      .values({ fromId, toId, createdAt: now })
+      .onConflictDoNothing()
+      .returning({ fromId: pokes.fromId })
+    if (inserted.length === 0) return
+
+    const [reverse] = await tx
+      .select({ fromId: pokes.fromId })
+      .from(pokes)
+      .where(and(eq(pokes.fromId, toId), eq(pokes.toId, fromId)))
+      .limit(1)
+
+    if (!reverse) {
+      await tx
+        .insert(notifications)
+        .values({ id: newId('n'), userId: toId, fromUserId: fromId, type: 'poke', threadId: null, createdAt: now, read: false })
+      return
+    }
+
+    let [thread] = await tx
+      .select()
+      .from(threads)
+      .where(and(eq(threads.userA, lo), eq(threads.userB, hi)))
+      .limit(1)
+    if (!thread) {
+      ;[thread] = await tx.insert(threads).values({ id: newId('t'), userA: lo, userB: hi, createdAt: now }).returning()
+    }
+    await tx.insert(notifications).values([
+      { id: newId('n'), userId: toId, fromUserId: fromId, type: 'mutual', threadId: thread.id, createdAt: now, read: false },
+      { id: newId('n'), userId: fromId, fromUserId: toId, type: 'mutual', threadId: thread.id, createdAt: now, read: false },
+    ])
+  })
+  return {
+    status: await getPokeStatus(fromId, toId),
+    threadId: (await findThread(fromId, toId))?.id ?? null,
+  }
+}
+
+export async function block(blockerId: string, targetId: string) {
+  const [lo, hi] = orderedPair(blockerId, targetId)
+  await db.transaction(async (tx) => {
+    await tx.insert(userBlocks).values({ blockerId, blockedId: targetId, createdAt: Date.now() }).onConflictDoNothing()
+    await tx
+      .delete(pokes)
+      .where(
+        or(
+          and(eq(pokes.fromId, blockerId), eq(pokes.toId, targetId)),
+          and(eq(pokes.fromId, targetId), eq(pokes.toId, blockerId)),
+        ),
+      )
+    // Messages go with the thread (ON DELETE CASCADE).
+    await tx.delete(threads).where(and(eq(threads.userA, lo), eq(threads.userB, hi)))
+    await tx
+      .delete(notifications)
+      .where(
+        or(
+          and(eq(notifications.userId, blockerId), eq(notifications.fromUserId, targetId)),
+          and(eq(notifications.userId, targetId), eq(notifications.fromUserId, blockerId)),
+        ),
+      )
+  })
+}
+
+export async function unblock(blockerId: string, targetId: string) {
+  await db
+    .delete(userBlocks)
+    .where(and(eq(userBlocks.blockerId, blockerId), eq(userBlocks.blockedId, targetId)))
+}
+
+export async function listBlockedUsers(userId: string): Promise<BlockedUser[]> {
+  return db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: sites.displayName,
+      avatar: sites.avatar,
+      blockedAt: userBlocks.createdAt,
+    })
+    .from(userBlocks)
+    .innerJoin(users, eq(users.id, userBlocks.blockedId))
+    .innerJoin(sites, eq(sites.userId, users.id))
+    .where(eq(userBlocks.blockerId, userId))
+    .orderBy(desc(userBlocks.createdAt))
+}
+
+/* ------------------------------- directory ------------------------------- */
+
+const DIRECTORY_LIMIT = 500
+
+async function getDirectoryRelations(viewerId: string | null) {
+  const hidden = new Set<string>()
+  const sentTo = new Set<string>()
+  const receivedFrom = new Set<string>()
+
+  if (viewerId) {
+    const [blockRows, pokeRows] = await Promise.all([
+      db
+        .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+        .from(userBlocks)
+        .where(or(eq(userBlocks.blockerId, viewerId), eq(userBlocks.blockedId, viewerId))),
+      db
+        .select({ fromId: pokes.fromId, toId: pokes.toId })
+        .from(pokes)
+        .where(or(eq(pokes.fromId, viewerId), eq(pokes.toId, viewerId))),
+    ])
+    for (const b of blockRows) hidden.add(b.blockerId === viewerId ? b.blockedId : b.blockerId)
+    for (const p of pokeRows) (p.fromId === viewerId ? sentTo : receivedFrom).add(p.fromId === viewerId ? p.toId : p.fromId)
+  }
+
+  return { hidden, sentTo, receivedFrom }
+}
+
+function toSitePreview(
+  site: typeof sites.$inferSelect,
+  viewerId: string | null,
+  sentTo: Set<string>,
+  receivedFrom: Set<string>,
+): SitePreview {
+  let pokeStatus: PokeStatus = 'none'
+  if (viewerId === site.userId) pokeStatus = 'self'
+  else if (sentTo.has(site.userId) && receivedFrom.has(site.userId)) pokeStatus = 'mutual'
+  else if (sentTo.has(site.userId)) pokeStatus = 'sent'
+  else if (receivedFrom.has(site.userId)) pokeStatus = 'received'
+  return {
+    userId: site.userId,
+    username: site.username,
+    displayName: site.displayName,
+    avatar: site.avatar,
+    bioSnippet: site.bio.slice(0, 140),
+    age: site.age,
+    sexuality: site.sexuality,
+    languages: site.languages ?? [],
+    mbti: site.mbti ?? '',
+    avatarShape: site.avatarShape ?? 'circle',
+    fandoms: site.fandoms,
+    tags: site.tags,
+    theme: site.theme,
+    searchText: isStandardSexuality(site.sexuality)
+      ? site.searchText
+      : buildSearchText({ ...rowToSite(site), sexuality: '' }),
+    pokeStatus,
+  }
+}
+
+export async function listPreviews(viewerId: string | null): Promise<SitePreview[]> {
+  const { hidden, sentTo, receivedFrom } = await getDirectoryRelations(viewerId)
+  const rows = await db
+    .select({ site: sites })
+    .from(sites)
+    .innerJoin(users, eq(users.id, sites.userId))
+    .where(eq(users.isDemo, false))
+    .orderBy(desc(sites.updatedAt))
+    .limit(DIRECTORY_LIMIT)
+
+  return rows
+    .filter(({ site }) => !hidden.has(site.userId))
+    .map(({ site }) => toSitePreview(site, viewerId, sentTo, receivedFrom))
+}
+
+export async function listRecentPreviews(viewerId: string | null): Promise<SitePreview[]> {
+  const { hidden, sentTo, receivedFrom } = await getDirectoryRelations(viewerId)
+  const visibleUsers = viewerId
+    ? and(
+        eq(users.isDemo, false),
+        ne(users.id, viewerId),
+        ...(hidden.size > 0 ? [notInArray(sites.userId, [...hidden])] : []),
+      )
+    : eq(users.isDemo, false)
+  const rows = await db
+    .select({ site: sites })
+    .from(sites)
+    .innerJoin(users, eq(users.id, sites.userId))
+    .where(visibleUsers)
+    .orderBy(desc(users.createdAt))
+    .limit(5)
+
+  return rows.map(({ site }) => toSitePreview(site, viewerId, sentTo, receivedFrom))
+}
+
+/* ----------------------------- notifications ----------------------------- */
+
+export async function listNotifications(userId: string): Promise<AppNotification[]> {
+  return db
+    .select({
+      id: notifications.id,
+      type: notifications.type,
+      fromUsername: sites.username,
+      fromDisplayName: sites.displayName,
+      threadId: notifications.threadId,
+      createdAt: notifications.createdAt,
+      read: notifications.read,
+    })
+    .from(notifications)
+    .innerJoin(sites, eq(sites.userId, notifications.fromUserId))
+    .where(eq(notifications.userId, userId))
+    .orderBy(desc(notifications.createdAt))
+    .limit(30)
+}
+
+export async function markNotificationsRead(userId: string) {
+  await db.update(notifications).set({ read: true }).where(eq(notifications.userId, userId))
+}
+
+/* ---------------------------------- chat ---------------------------------- */
+
+export async function listChats(userId: string): Promise<ChatSummary[]> {
+  const rows = await db
+    .select()
+    .from(threads)
+    .where(or(eq(threads.userA, userId), eq(threads.userB, userId)))
+  if (rows.length === 0) return []
+
+  const threadIds = rows.map((t) => t.id)
+  const otherIds = rows.map((t) => (t.userA === userId ? t.userB : t.userA))
+  const [lastRows, others] = await Promise.all([
+    db
+      .selectDistinctOn([messages.threadId], {
+        threadId: messages.threadId,
+        text: messages.text,
+        createdAt: messages.createdAt,
+      })
+      .from(messages)
+      .where(inArray(messages.threadId, threadIds))
+      .orderBy(messages.threadId, desc(messages.createdAt)),
+    db
+      .select(publicUserColumns)
+      .from(users)
+      .innerJoin(sites, eq(sites.userId, users.id))
+      .where(inArray(users.id, otherIds)),
+  ])
+  const lastByThread = new Map(lastRows.map((m) => [m.threadId, m]))
+  const otherById = new Map(others.map((u) => [u.id, u]))
+
+  const chats: ChatSummary[] = []
+  for (const thread of rows) {
+    const other = otherById.get(thread.userA === userId ? thread.userB : thread.userA)
+    if (!other) continue
+    const last = lastByThread.get(thread.id)
+    chats.push({ id: thread.id, other, lastMessage: last?.text ?? null, lastAt: last?.createdAt ?? thread.createdAt })
+  }
+  return chats.sort((a, b) => b.lastAt - a.lastAt)
+}
+
+export async function addMessage(threadId: string, senderId: string, text: string): Promise<ChatMessage> {
+  const message = { id: newId('m'), threadId, senderId, text, createdAt: Date.now() }
+  await db.insert(messages).values(message)
+  return { id: message.id, senderId, text, createdAt: message.createdAt }
+}
+
+export async function messagesFor(threadId: string): Promise<ChatMessage[]> {
+  const rows = await db
+    .select({ id: messages.id, senderId: messages.senderId, text: messages.text, createdAt: messages.createdAt })
+    .from(messages)
+    .where(eq(messages.threadId, threadId))
+    .orderBy(desc(messages.createdAt))
+    .limit(200)
+  return rows.reverse()
+}

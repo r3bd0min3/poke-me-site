@@ -1,0 +1,200 @@
+export type FontKey = 'clean' | 'cute' | 'retro' | 'serif' | 'pixel' | 'handwritten'
+
+/** Number of columns (out of 6) a block spans on the canvas. */
+export type BlockWidth = 2 | 3 | 4 | 6
+
+interface BaseBlock {
+  id: string
+  width: BlockWidth
+  height?: 'auto' | 'short' | 'tall'
+}
+
+export interface TextBlock extends BaseBlock {
+  type: 'text'
+  content: string
+  font: FontKey
+  size: 'sm' | 'md' | 'lg' | 'xl'
+  align: 'left' | 'center' | 'right'
+}
+
+export interface StickerBlock extends BaseBlock {
+  type: 'sticker'
+  src: string
+  alt: string
+  rotate: number
+}
+
+export type MusicStyle = 'classic' | 'vinyl' | 'cassette' | 'minimal' | 'neon'
+export type AvatarShape = 'circle' | 'square'
+
+export interface MusicBlock extends BaseBlock {
+  type: 'music'
+  style: MusicStyle
+  source: 'youtube' | 'mp3'
+  /** YouTube video id when source is youtube, audio URL when source is mp3. */
+  ref: string
+  title: string
+}
+
+export interface ShelfItem {
+  id: string
+  title: string
+  year: string
+  poster: string
+  kind: string
+}
+
+export interface ShelfBlock extends BaseBlock {
+  type: 'shelf'
+  heading: string
+  items: ShelfItem[]
+}
+
+export type Block = TextBlock | StickerBlock | MusicBlock | ShelfBlock
+export type BlockType = Block['type']
+
+export interface Theme {
+  background: string
+  card: string
+  border: string
+  text: string
+  font: FontKey
+}
+
+export interface SocialLink {
+  label: string
+  url: string
+}
+
+/** A free-floating picture layered over (or behind) the page, positioned anywhere. */
+export interface Overlay {
+  id: string
+  src: string
+  alt: string
+  /** Center of the image, as a percentage of the page width. */
+  x: number
+  /** Center of the image, in pixels from the top of the page content. */
+  y: number
+  /** Width as a percentage of the page width. */
+  width: number
+  /** Degrees, -180 to 180. */
+  rotation: number
+  opacity: number
+  layer: 'front' | 'back'
+  flip: boolean
+}
+
+export interface PokeSite {
+  userId: string
+  username: string
+  displayName: string
+  avatar: string
+  bio: string
+  age: number | null
+  pronouns: string
+  sexuality: string
+  sexualityFlag: string
+  customSexualityImage: string
+  showSexualityFlag: boolean
+  showPokeCount: boolean
+  commentsEnabled: boolean
+  languages: string[]
+  mbti: string
+  avatarShape: AvatarShape
+  fandoms: string[]
+  tags: string[]
+  socials: SocialLink[]
+  otherLinks: SocialLink[]
+  theme: Theme
+  blocks: Block[]
+  overlays: Overlay[]
+  updatedAt: number
+}
+
+/** Fields a user may change on their own site. */
+export type EditableSite = Omit<PokeSite, 'userId' | 'username' | 'updatedAt'>
+
+export interface PublicUser {
+  id: string
+  username: string
+  displayName: string
+  avatar: string
+  isDemo: boolean
+}
+
+export interface BlockedUser {
+  id: string
+  username: string
+  displayName: string
+  avatar: string
+  blockedAt: number
+}
+
+export type PokeStatus = 'self' | 'none' | 'sent' | 'received' | 'mutual'
+
+export interface SitePreview {
+  userId: string
+  username: string
+  displayName: string
+  avatar: string
+  bioSnippet: string
+  age: number | null
+  sexuality: string
+  languages: string[]
+  mbti: string
+  avatarShape: AvatarShape
+  fandoms: string[]
+  tags: string[]
+  theme: Theme
+  searchText: string
+  pokeStatus: PokeStatus
+}
+
+export interface SiteDetail {
+  site: PokeSite
+  pokeStatus: PokeStatus
+  threadId: string | null
+  receivedPokeCount: number | null
+}
+
+export interface SiteComment {
+  id: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  authorAvatar: string
+  text: string
+  createdAt: number
+}
+
+export interface AppNotification {
+  id: string
+  type: 'poke' | 'mutual'
+  fromUsername: string
+  fromDisplayName: string
+  threadId: string | null
+  createdAt: number
+  read: boolean
+}
+
+export interface ChatSummary {
+  id: string
+  other: PublicUser
+  lastMessage: string | null
+  lastAt: number
+}
+
+export interface ChatMessage {
+  id: string
+  senderId: string
+  text: string
+  createdAt: number
+}
+
+export interface MovieResult {
+  imdbID: string
+  title: string
+  year: string
+  poster: string
+  kind: string
+}

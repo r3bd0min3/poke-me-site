@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cherry), cursive;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+  --font-pixel: var(--font-vt323), monospace;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+}
+
+/* Palette: blush, paper white, ink plum, cherry, petal. */
+:root {
+  color-scheme: light;
+  --background: #fceef2;
+  --foreground: #2a1420;
+  --card: #fffafb;
+  --card-foreground: #2a1420;
+  --popover: #fffafb;
+  --popover-foreground: #2a1420;
+  --primary: #d6336c;
+  --primary-foreground: #fffafb;
+  --secondary: #f8d3df;
+  --secondary-foreground: #2a1420;
+  --muted: #f8d3df;
+  --muted-foreground: #6e4a5a;
+  --accent: #f8d3df;
+  --accent-foreground: #2a1420;
+  --destructive: #b4232c;
+  --border: #2a1420;
+  --input: #2a1420;
+  --ring: #d6336c;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
+
+@utility ink-shadow {
+  box-shadow: 4px 4px 0 0 var(--foreground);
+}
+
+@utility ink-shadow-sm {
+  box-shadow: 2px 2px 0 0 var(--foreground);
+}
+
+@utility polka {
+  background-image: radial-gradient(color-mix(in oklab, var(--primary) 14%, transparent) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+}

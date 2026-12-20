@@ -1,0 +1,205 @@
+import {
+  bigint,
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
+import type { Block, Overlay, SocialLink, Theme } from '../../types'
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea'
+  },
+})
+
+/** Timestamps are stored as epoch milliseconds so they match the existing app types. */
+const ms = (name: string) => bigint(name, { mode: 'number' })
+
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    username: text('username').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    salt: text('salt').notNull(),
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('users_username_uq').on(t.username)],
+)
+
+export const sites = pgTable(
+  'sites',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    username: text('username').notNull(),
+    displayName: text('display_name').notNull(),
+    avatar: text('avatar').notNull().default(''),
+    bio: text('bio').notNull().default(''),
+    age: integer('age'),
+    pronouns: text('pronouns').notNull().default(''),
+    sexuality: text('sexuality').notNull().default(''),
+    sexualityFlag: text('sexuality_flag').notNull().default('rainbow'),
+    customSexualityImage: text('custom_sexuality_image').notNull().default(''),
+    showSexualityFlag: boolean('show_sexuality_flag').notNull().default(true),
+    showPokeCount: boolean('show_poke_count').notNull().default(true),
+    commentsEnabled: boolean('comments_enabled').notNull().default(false),
+    languages: jsonb('languages').$type<string[]>().notNull().default([]),
+    mbti: text('mbti').notNull().default(''),
+    avatarShape: text('avatar_shape').$type<'circle' | 'square'>().notNull().default('circle'),
+    fandoms: jsonb('fandoms').$type<string[]>().notNull().default([]),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    socials: jsonb('socials').$type<SocialLink[]>().notNull().default([]),
+    otherLinks: jsonb('other_links').$type<SocialLink[]>().notNull().default([]),
+    theme: jsonb('theme').$type<Theme>().notNull(),
+    blocks: jsonb('blocks').$type<Block[]>().notNull().default([]),
+    overlays: jsonb('overlays').$type<Overlay[]>().notNull().default([]),
+    /** Version of the block/layout format, so a future free-form editor can migrate old sites. */
+    schemaVersion: integer('schema_version').notNull().default(1),
+    searchText: text('search_text').notNull().default(''),
+    updatedAt: ms('updated_at').notNull(),
+  },
+  (t) => [index('sites_updated_at_idx').on(t.updatedAt)],
+)
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** SHA-256 of the cookie token; the raw token is never stored. */
+    tokenHash: text('token_hash').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: ms('expires_at').notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+)
+
+export const pokes = pgTable(
+  'pokes',
+  {
+    fromId: text('from_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toId: text('to_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fromId, t.toId] }), index('pokes_to_idx').on(t.toId)],
+)
+
+export const siteComments = pgTable(
+  'site_comments',
+  {
+    id: text('id').primaryKey(),
+    siteOwnerId: text('site_owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [
+    index('site_comments_owner_created_idx').on(t.siteOwnerId, t.createdAt),
+    index('site_comments_author_idx').on(t.authorId),
+  ],
+)
+
+export const userBlocks = pgTable(
+  'user_blocks',
+  {
+    blockerId: text('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: text('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('user_blocks_blocked_idx').on(t.blockedId)],
+)
+
+/** One chat per pair. userA < userB (string order) so the pair is unique regardless of direction. */
+export const threads = pgTable(
+  'threads',
+  {
+    id: text('id').primaryKey(),
+    userA: text('user_a')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userB: text('user_b')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('threads_pair_uq').on(t.userA, t.userB), index('threads_b_idx').on(t.userB)],
+)
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    senderId: text('sender_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('messages_thread_idx').on(t.threadId, t.createdAt)],
+)
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fromUserId: text('from_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type').$type<'poke' | 'mutual'>().notNull(),
+    threadId: text('thread_id').references(() => threads.id, { onDelete: 'set null' }),
+    createdAt: ms('created_at').notNull(),
+    read: boolean('read').notNull().default(false),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+)
+
+/** Metadata for uploads. The bytes live in R2 (storage = 'r2') or, as a fallback, in `data` (storage = 'db'). */
+export const media = pgTable('media', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  size: integer('size').notNull(),
+  storage: text('storage').$type<'r2' | 'db'>().notNull(),
+  data: bytea('data'),
+  createdAt: ms('created_at').notNull(),
+})
+
+/** Fixed-window counters for rate limiting. Old windows are deleted opportunistically. */
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    key: text('key').notNull(),
+    windowStart: ms('window_start').notNull(),
+    count: integer('count').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limits_window_idx').on(t.windowStart)],
+)

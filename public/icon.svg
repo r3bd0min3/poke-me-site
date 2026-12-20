@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <style>
+    .background { fill: #fceef2; stroke: #2a1420; }
+    .heart { fill: #d6336c; stroke: #2a1420; }
+    @media (prefers-color-scheme: dark) {
+      .background { fill: #2a1420; stroke: #fceef2; }
+      .heart { fill: #f8d3df; stroke: #fceef2; }
+    }
+  </style>
+  <rect class="background" x="1.5" y="1.5" width="61" height="61" rx="14" stroke-width="3"/>
+  <path
+    class="heart"
+    d="M32 53C28 49 10 36 10 22C10 14 16 9 24 9C28 9 31 11 32 16C33 11 36 9 40 9C48 9 54 14 54 22C54 36 36 49 32 53Z"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+</svg>
