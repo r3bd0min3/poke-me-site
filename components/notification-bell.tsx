@@ -196,13 +196,11 @@ export function NotificationBell() {
                         {pendingPokeId === n.id ? 'Poking…' : 'Poke back'}
                       </Button>
                     )
-                  ) : (
-                    n.threadId && (
-                      <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
-                        Chat
-                      </Button>
-                    )
-                  )}
+                  ) : n.type === 'mutual' && n.threadId ? (
+                    <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
+                      Chat
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon-xs"
