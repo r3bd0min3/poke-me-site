@@ -4,7 +4,8 @@ Todo es gratis para empezar. Tiempo estimado: 20–30 minutos.
 
 ## 1. Base de datos (Neon)
 1. Crea un proyecto en https://neon.tech (Postgres).
-2. Copia la **connection string con pooling** ("Pooled connection"). Será tu `DATABASE_URL`.
+2. Copia la **connection string con pooling** ("Pooled connection") como `DATABASE_URL`.
+3. Copia también la conexión **directa** ("Direct connection") como `DATABASE_URL_UNPOOLED`; se usa al ejecutar migraciones. Neon suele guardar ambos valores en `.env.local` con `neon deploy`.
 
 ## 2. Archivos (Cloudflare R2)
 1. En Cloudflare → R2 → crea un bucket (por ejemplo `pokeme-media`).
@@ -13,7 +14,7 @@ Todo es gratis para empezar. Tiempo estimado: 20–30 minutos.
 
 ## 3. Vercel
 1. Sube el proyecto a un repositorio de GitHub e impórtalo en https://vercel.com/new.
-2. En *Environment Variables* agrega: `DATABASE_URL`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`.
+2. En *Environment Variables* agrega `DATABASE_URL` y `DATABASE_URL_UNPOOLED`, además de `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` y `R2_PUBLIC_URL` si configuras R2. Copia los valores desde Neon/R2; no subas `.env.local` a GitHub.
 3. Despliega. Vercel ejecuta el script `vercel-build`, que **aplica las migraciones de la base de datos** y luego compila el sitio.
 4. **Registra de inmediato el usuario `reb`** (el nombre reservado del creador): en una base nueva, cualquier persona podría reclamarlo antes que tú.
 
