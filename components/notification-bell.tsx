@@ -1,14 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { mutate as mutateSWR } from 'swr'
 import { toast } from 'sonner'
 import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useUI } from '@/components/app-providers'
+import { AgeGapCopy } from '@/components/site/poke-button'
 import { useMe, useNotifications } from '@/hooks/use-data'
-import { sendJSON } from '@/lib/api'
+import { ApiError, sendJSON } from '@/lib/api'
+import type { AppNotification, PokeStatus } from '@/lib/types'
+import type { AgeGap } from '@/lib/site-utils'
 
 function timeAgo(ts: number) {
   const s = Math.max(1, Math.round((Date.now() - ts) / 1000))
@@ -22,6 +27,9 @@ export function NotificationBell() {
   const { me } = useMe()
   const { openChat, playSound } = useUI()
   const { notifications, loaded, mutate } = useNotifications(me?.id ?? null)
+  const [pendingPokeId, setPendingPokeId] = useState<string | null>(null)
+  const [ageGapPrompt, setAgeGapPrompt] = useState<{ notification: AppNotification; gap: AgeGap } | null>(null)
+  const [pokedBack, setPokedBack] = useState<Record<string, { status: PokeStatus; threadId: string | null }>>({})
   const unread = notifications.filter((n) => !n.read).length
   const seen = useRef<Set<string> | null>(null)
   const seenFor = useRef<string | null>(null)
@@ -62,52 +70,142 @@ export function NotificationBell() {
     }
   }
 
+  async function pokeBack(notification: AppNotification, confirmAgeGap = false) {
+    setPendingPokeId(notification.id)
+    try {
+      const result = await sendJSON<{ status: PokeStatus; threadId: string | null }>('/api/pokes', {
+        username: notification.fromUsername,
+        confirmAgeGap,
+      })
+      setAgeGapPrompt(null)
+      setPokedBack((current) => ({ ...current, [notification.id]: result }))
+      await Promise.all([
+        mutate(),
+        mutateSWR(`/api/sites/${encodeURIComponent(notification.fromUsername)}`),
+        mutateSWR('/api/sites'),
+        mutateSWR((key) => typeof key === 'string' && key.startsWith('/api/chats')),
+      ])
+      if (result.status === 'mutual') {
+        toast.success(`It's mutual with ${notification.fromDisplayName}!`, {
+          action: result.threadId ? { label: 'Open chat', onClick: () => openChat(result.threadId) } : undefined,
+        })
+      } else {
+        toast(`You poked ${notification.fromDisplayName} back!`)
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'age_gap') {
+        setAgeGapPrompt({ notification, gap: error.data?.direction as AgeGap })
+      } else {
+        toast.error(error instanceof Error ? error.message : 'Could not poke back')
+      }
+    } finally {
+      setPendingPokeId(null)
+    }
+  }
+
   return (
-    <Popover onOpenChange={markRead}>
-      <PopoverTrigger
-        render={
-          <Button variant="outline" size="icon" className="relative border-2" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-            <Bell />
-            {unread > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-border bg-primary text-[11px] font-bold text-primary-foreground">
-                {unread}
-              </span>
-            )}
-          </Button>
-        }
-      />
-      <PopoverContent align="end" className="w-80 border-2 border-border p-0 ink-shadow">
-        <p className="border-b-2 border-border px-4 py-2 font-display text-lg">Pokes</p>
-        {notifications.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">No pokes yet. Go poke someone!</p>
-        ) : (
-          <ul className="max-h-80 overflow-y-auto">
-            {notifications.map((n) => (
-              <li key={n.id} className="flex items-center gap-3 border-b border-border/20 px-4 py-3 last:border-0">
-                <span className={`size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-primary'}`} aria-hidden />
-                <div className="flex-1 text-sm leading-relaxed">
-                  <Link href={`/u/${n.fromUsername}`} className="font-semibold underline-offset-4 hover:underline">
-                    {n.fromDisplayName}
-                  </Link>{' '}
-                  {n.type === 'poke' ? 'poked you' : 'poked you back — chat unlocked!'}
-                  <span className="block text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
-                </div>
-                {n.type === 'poke' ? (
-                  <Button size="xs" variant="outline" className="border-2" render={<Link href={`/u/${n.fromUsername}`} />}>
-                    View
-                  </Button>
-                ) : (
-                  n.threadId && (
-                    <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
-                      Chat
-                    </Button>
-                  )
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover onOpenChange={markRead}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              className="relative border-2"
+              aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+            >
+              <Bell />
+              {unread > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border-2 border-border bg-primary text-[11px] font-bold text-primary-foreground">
+                  {unread}
+                </span>
+              )}
+            </Button>
+          }
+        />
+        <PopoverContent align="end" className="w-80 border-2 border-border p-0 ink-shadow">
+          <p className="border-b-2 border-border px-4 py-2 font-display text-lg">Pokes</p>
+          {notifications.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">No pokes yet. Go poke someone!</p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto">
+              {notifications.map((n) => (
+                <li key={n.id} className="flex items-center gap-3 border-b border-border/20 px-4 py-3 last:border-0">
+                  <span className={`size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-primary'}`} aria-hidden />
+                  <div className="flex-1 text-sm leading-relaxed">
+                    <Link
+                      href={`/u/${encodeURIComponent(n.fromUsername)}`}
+                      className="font-semibold underline-offset-4 hover:underline"
+                    >
+                      {n.fromDisplayName}
+                    </Link>{' '}
+                    {n.type === 'poke' ? 'poked you' : 'poked you back — chat unlocked!'}
+                    <span className="block text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
+                  </div>
+                  {n.type === 'poke' ? (
+                    pokedBack[n.id] ? (
+                      pokedBack[n.id].status === 'mutual' && pokedBack[n.id].threadId ? (
+                        <Button
+                          size="xs"
+                          className="border-2 border-border"
+                          onClick={() => openChat(pokedBack[n.id].threadId)}
+                        >
+                          Chat
+                        </Button>
+                      ) : (
+                        <Button size="xs" variant="outline" className="border-2" disabled>
+                          Poked back
+                        </Button>
+                      )
+                    ) : (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="border-2"
+                        disabled={pendingPokeId === n.id}
+                        onClick={() => void pokeBack(n)}
+                      >
+                        {pendingPokeId === n.id ? 'Poking…' : 'Poke back'}
+                      </Button>
+                    )
+                  ) : (
+                    n.threadId && (
+                      <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
+                        Chat
+                      </Button>
+                    )
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </PopoverContent>
+      </Popover>
+      <Dialog open={ageGapPrompt !== null} onOpenChange={(open) => !open && setAgeGapPrompt(null)}>
+        <DialogContent className="border-2 border-border ink-shadow sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal">Before you poke…</DialogTitle>
+          </DialogHeader>
+          {ageGapPrompt && <AgeGapCopy gap={ageGapPrompt.gap} name={ageGapPrompt.notification.fromDisplayName} />}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="border-2"
+              onClick={() => setAgeGapPrompt(null)}
+              disabled={pendingPokeId !== null}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="border-2 border-border"
+              onClick={() => ageGapPrompt && void pokeBack(ageGapPrompt.notification, true)}
+              disabled={pendingPokeId !== null}
+            >
+              {pendingPokeId !== null ? 'Poking…' : 'Poke anyway'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

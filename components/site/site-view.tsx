@@ -23,7 +23,7 @@ import { PokeButton } from '@/components/site/poke-button'
 import { ProfileEditor, ProfilePanel } from '@/components/site/profile-panel'
 import { SiteComments } from '@/components/site/site-comments'
 import { ThemePanel } from '@/components/site/theme-panel'
-import { useSite } from '@/hooks/use-data'
+import { useMe, useSite } from '@/hooks/use-data'
 import { sendJSON } from '@/lib/api'
 import { fontCss, newId } from '@/lib/site-utils'
 import type { Block, BlockType, EditableSite, Overlay, PokeSite } from '@/lib/types'
@@ -68,6 +68,7 @@ const ADD_OPTIONS: { type: BlockType; label: string; icon: React.ReactNode }[] =
 
 export function SiteView({ username, initialEdit }: { username: string; initialEdit: boolean }) {
   const { guestDemo, saveGuestDemo } = useUI()
+  const { me } = useMe()
   const { data, error, isLoading } = useSite(username)
   const [draft, setDraft] = useState<EditableSite | null>(null)
   const [saving, setSaving] = useState(false)
@@ -76,7 +77,7 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
 
-  const isOwner = data?.pokeStatus === 'self'
+  const isOwner = data?.site.userId === me?.id
   if (data && isOwner && initialEdit && !autoOpened) {
     setAutoOpened(true)
     setDraft(toEditable(data.site))
