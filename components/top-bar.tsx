@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -19,14 +20,14 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, Ban, LogOut, MessageCircle, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeftRight, Ban, LogOut, MessageCircle, MoreHorizontal, Trash2, UserRound } from 'lucide-react'
 import { DeleteAccountDialog } from '@/components/delete-account-dialog'
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   const [blockedUsersOpen, setBlockedUsersOpen] = useState(false)
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
   const { me } = useMe()
-  const { openAuth, openChat, guestDemo, endGuestDemo } = useUI()
+  const { openAuth, openChat, guestDemo, endGuestDemo, soundsEnabled, setSoundsEnabled } = useUI()
   const demoUsers = useDemoUsers()
   const router = useRouter()
 
@@ -143,6 +144,23 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                       Log out
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="icon" className="border-2" aria-label="More options">
+                      <MoreHorizontal />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuCheckboxItem
+                    checked={soundsEnabled}
+                    onCheckedChange={(checked) => setSoundsEnabled(checked === true)}
+                  >
+                    Sound effects
+                  </DropdownMenuCheckboxItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>

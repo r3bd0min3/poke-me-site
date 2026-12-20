@@ -74,7 +74,11 @@ export function PokeButton({
         confirmAgeGap,
       })
       setAgeGap(null)
-      await Promise.all([mutate(`/api/sites/${encodeURIComponent(username)}`), mutate('/api/sites'), mutate('/api/chats')])
+      await Promise.all([
+        mutate(`/api/sites/${encodeURIComponent(username)}`),
+        mutate('/api/sites'),
+        mutate((key) => typeof key === 'string' && key.startsWith('/api/chats')),
+      ])
       if (res.status === 'mutual') {
         toast.success(`It's mutual! Chat with ${displayName} is unlocked.`, {
           action: { label: 'Open chat', onClick: () => openChat(res.threadId) },

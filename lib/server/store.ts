@@ -497,6 +497,8 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
     db
       .selectDistinctOn([messages.threadId], {
         threadId: messages.threadId,
+        id: messages.id,
+        senderId: messages.senderId,
         text: messages.text,
         createdAt: messages.createdAt,
       })
@@ -517,7 +519,14 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
     const other = otherById.get(thread.userA === userId ? thread.userB : thread.userA)
     if (!other) continue
     const last = lastByThread.get(thread.id)
-    chats.push({ id: thread.id, other, lastMessage: last?.text ?? null, lastAt: last?.createdAt ?? thread.createdAt })
+    chats.push({
+      id: thread.id,
+      other,
+      lastMessageId: last?.id ?? null,
+      lastMessageSenderId: last?.senderId ?? null,
+      lastMessage: last?.text ?? null,
+      lastAt: last?.createdAt ?? thread.createdAt,
+    })
   }
   return chats.sort((a, b) => b.lastAt - a.lastAt)
 }

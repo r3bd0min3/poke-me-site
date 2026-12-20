@@ -66,16 +66,18 @@ export function useSite(username: string) {
   }
 }
 
-export function useNotifications(enabled: boolean) {
-  const { data, mutate } = useSWR<{ notifications: AppNotification[] }>(enabled ? '/api/notifications' : null, {
+export function useNotifications(userId: string | null) {
+  const key = userId ? `/api/notifications?user=${encodeURIComponent(userId)}` : null
+  const { data, mutate } = useSWR<{ notifications: AppNotification[] }>(key, {
     refreshInterval: pollEvery(POLL.notifications),
   })
-  return { notifications: data?.notifications ?? [], mutate }
+  return { notifications: data?.notifications ?? [], loaded: !userId || data !== undefined, mutate }
 }
 
-export function useChats(enabled: boolean) {
-  const { data, mutate } = useSWR<{ chats: ChatSummary[] }>(enabled ? '/api/chats' : null, { refreshInterval: pollEvery(POLL.chatList) })
-  return { chats: data?.chats ?? [], mutate }
+export function useChats(userId: string | null) {
+  const key = userId ? `/api/chats?user=${encodeURIComponent(userId)}` : null
+  const { data, mutate } = useSWR<{ chats: ChatSummary[] }>(key, { refreshInterval: pollEvery(POLL.chatList) })
+  return { chats: data?.chats ?? [], loaded: !userId || data !== undefined, mutate }
 }
 
 export function useMessages(threadId: string | null) {

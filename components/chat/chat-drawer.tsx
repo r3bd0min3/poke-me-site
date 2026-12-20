@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useUI } from '@/components/app-providers'
 import { useChats, useMe, useMessages } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
 
@@ -25,8 +26,10 @@ interface Props {
 
 export function ChatDrawer({ open, onOpenChange, activeThread, onActiveThreadChange }: Props) {
   const { me } = useMe()
-  const { chats } = useChats(Boolean(me))
+  const { playMessageSound } = useUI()
+  const { chats, loaded: chatsLoaded } = useChats(me?.id ?? null)
   const active = chats.find((c) => c.id === activeThread) ?? null
+  const previousMessageIds = useRef<{ userId: string; ids: Set<string> } | null>(null)
 
   // Thread disappeared (blocked or account switched): fall back to the list.
   useEffect(() => {
@@ -35,6 +38,28 @@ export function ChatDrawer({ open, onOpenChange, activeThread, onActiveThreadCha
       return () => clearTimeout(t)
     }
   }, [activeThread, chats, me, onActiveThreadChange])
+
+  useEffect(() => {
+    if (!me || !chatsLoaded) {
+      previousMessageIds.current = null
+      return
+    }
+
+    const currentIds = new Set(chats.flatMap((chat) => (chat.lastMessageId ? [chat.lastMessageId] : [])))
+    const previous = previousMessageIds.current
+    if (previous?.userId === me.id) {
+      const newIncoming = chats.find(
+        (chat) =>
+          chat.id !== activeThread &&
+          chat.lastMessageId &&
+          chat.lastMessageSenderId &&
+          chat.lastMessageSenderId !== me.id &&
+          !previous.ids.has(chat.lastMessageId),
+      )
+      if (newIncoming?.lastMessageId) playMessageSound(newIncoming.lastMessageId)
+    }
+    previousMessageIds.current = { userId: me.id, ids: currentIds }
+  }, [activeThread, chats, chatsLoaded, me, playMessageSound])
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -105,6 +130,7 @@ function ChatThread({
   onBlocked: () => void
 }) {
   const router = useRouter()
+  const { playMessageSound } = useUI()
   const { data, mutate } = useMessages(threadId)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -113,10 +139,22 @@ function ChatThread({
   const endRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const messages = data?.messages ?? []
+  const previousMessages = useRef<{ threadId: string; ids: Set<string> } | null>(null)
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [messages.length])
+
+  useEffect(() => {
+    if (!data) return
+    const currentIds = new Set(data.messages.map((message) => message.id))
+    const previous = previousMessages.current
+    if (previous?.threadId === threadId) {
+      const incoming = data.messages.find((message) => message.senderId !== meId && !previous.ids.has(message.id))
+      if (incoming) playMessageSound(incoming.id)
+    }
+    previousMessages.current = { threadId, ids: currentIds }
+  }, [data, meId, playMessageSound, threadId])
 
   async function send() {
     const value = text.trim()

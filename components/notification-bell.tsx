@@ -20,8 +20,8 @@ function timeAgo(ts: number) {
 
 export function NotificationBell() {
   const { me } = useMe()
-  const { openChat } = useUI()
-  const { notifications, mutate } = useNotifications(Boolean(me))
+  const { openChat, playSound } = useUI()
+  const { notifications, loaded, mutate } = useNotifications(me?.id ?? null)
   const unread = notifications.filter((n) => !n.read).length
   const seen = useRef<Set<string> | null>(null)
   const seenFor = useRef<string | null>(null)
@@ -29,6 +29,10 @@ export function NotificationBell() {
   // Pop a toast for anything that arrives while you're looking at the page.
   useEffect(() => {
     if (!me) return
+    if (!loaded) {
+      seen.current = null
+      return
+    }
     if (seenFor.current !== me.id) {
       seenFor.current = me.id
       seen.current = null
@@ -37,8 +41,11 @@ export function NotificationBell() {
       seen.current = new Set(notifications.map((n) => n.id))
       return
     }
-    for (const n of notifications) {
-      if (seen.current.has(n.id)) continue
+    const newNotifications = notifications.filter((notification) => !seen.current?.has(notification.id))
+    if (newNotifications.length > 0) {
+      playSound(newNotifications.some((notification) => notification.type === 'mutual') ? 'mutual' : 'poke')
+    }
+    for (const n of newNotifications) {
       seen.current.add(n.id)
       if (n.type === 'poke') toast(`${n.fromDisplayName} poked you!`, { description: 'Poke back to unlock chat.' })
       else
@@ -46,7 +53,7 @@ export function NotificationBell() {
           action: n.threadId ? { label: 'Open chat', onClick: () => openChat(n.threadId) } : undefined,
         })
     }
-  }, [notifications, me, openChat])
+  }, [notifications, loaded, me, openChat, playSound])
 
   async function markRead(open: boolean) {
     if (open && unread > 0) {

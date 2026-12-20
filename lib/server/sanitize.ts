@@ -6,6 +6,7 @@ import {
   MBTI_TYPES,
   MIN_AGE,
   SEXUALITY_FLAG_DESIGNS,
+  extractSpotifyTrackId,
   extractYouTubeId,
   isHexColor,
   newId,
@@ -124,12 +125,16 @@ function blockOf(value: unknown): Block {
         rotate: Math.max(-30, Math.min(30, Number(v.rotate) || 0)),
       }
     case 'music': {
-      const source = v.source === 'mp3' ? 'mp3' : 'youtube'
+      const source = v.source === 'mp3' || v.source === 'spotify' ? v.source : 'youtube'
       let ref = ''
       if (source === 'youtube') {
         const raw = str(v.ref, 512, 'YouTube link')
         ref = raw ? (extractYouTubeId(raw) ?? '') : ''
         if (raw && !ref) throw new ValidationError('That YouTube link could not be read')
+      } else if (source === 'spotify') {
+        const raw = str(v.ref, 512, 'Spotify track link')
+        ref = raw ? (extractSpotifyTrackId(raw) ?? '') : ''
+        if (raw && !ref) throw new ValidationError('That Spotify track link could not be read')
       } else {
         ref = str(v.ref, 512, 'MP3')
         if (ref && !/^\/api\/media\/[\w-]+$/.test(ref)) throw new ValidationError('MP3s must be uploaded')

@@ -30,8 +30,8 @@ export type AvatarShape = 'circle' | 'square'
 export interface MusicBlock extends BaseBlock {
   type: 'music'
   style: MusicStyle
-  source: 'youtube' | 'mp3'
-  /** YouTube video id when source is youtube, audio URL when source is mp3. */
+  source: 'youtube' | 'spotify' | 'mp3'
+  /** Provider-specific track/video id or uploaded audio URL. */
   ref: string
   title: string
 }
@@ -180,6 +180,8 @@ export interface AppNotification {
 export interface ChatSummary {
   id: string
   other: PublicUser
+  lastMessageId: string | null
+  lastMessageSenderId: string | null
   lastMessage: string | null
   lastAt: number
 }
