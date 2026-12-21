@@ -115,6 +115,7 @@ export function OverlayLayer({ overlays, layer, interactive, selectedId, onSelec
         'pointer-events-none absolute inset-0',
         layer === 'front' || interactive ? 'z-20' : 'z-0',
         layer === 'front' ? 'site-overlay-front' : '',
+        layer === 'back' ? 'site-overlay-back' : '',
         interactive ? 'site-overlay-interactive' : '',
       ].join(' ')}
     >
@@ -158,7 +159,7 @@ export function OverlayLayer({ overlays, layer, interactive, selectedId, onSelec
                 <span
                   aria-hidden
                   title="Drag to rotate (hold Shift to snap)"
-                  className="absolute -top-9 left-1/2 size-5 -translate-x-1/2 cursor-grab rounded-full border-2 border-blue-500 bg-white"
+                  className="absolute -top-9 left-1/2 size-5 -translate-x-1/2 cursor-grab rounded-full border-2 border-blue-500 bg-white max-md:-top-11 max-md:size-8"
                   onPointerDown={(e) => begin(e, o, 'rotate')}
                   onPointerMove={move}
                   onPointerUp={flush}
@@ -166,12 +167,12 @@ export function OverlayLayer({ overlays, layer, interactive, selectedId, onSelec
                 />
                 <span
                   aria-hidden
-                  className="absolute -top-4 left-1/2 h-4 w-px -translate-x-1/2 bg-blue-500"
+                  className="absolute -top-4 left-1/2 h-4 w-px -translate-x-1/2 bg-blue-500 max-md:-top-5 max-md:h-5"
                 />
                 <span
                   aria-hidden
                   title="Drag to resize"
-                  className="absolute -right-3 -bottom-3 size-5 cursor-nwse-resize rounded-sm border-2 border-blue-500 bg-white"
+                  className="absolute -right-3 -bottom-3 size-5 cursor-nwse-resize rounded-sm border-2 border-blue-500 bg-white max-md:-right-4 max-md:-bottom-4 max-md:size-8"
                   onPointerDown={(e) => begin(e, o, 'resize')}
                   onPointerMove={move}
                   onPointerUp={flush}
