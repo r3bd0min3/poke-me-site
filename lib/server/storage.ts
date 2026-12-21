@@ -1,8 +1,8 @@
 import 'server-only'
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { eq } from 'drizzle-orm'
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db } from './db'
-import { media } from './db/schema'
+import { media, users } from './db/schema'
 
 /**
  * File storage. With the R2_* variables set, bytes go to Cloudflare R2 and only
@@ -44,6 +44,37 @@ export async function saveMedia(id: string, ownerId: string, type: string, bytes
   }
 }
 
+export class UserMediaDeletionError extends Error {}
+
+export async function deleteUserMedia(ownerId: string): Promise<void> {
+  const ownedMedia = await db
+    .select({ id: media.id, storage: media.storage })
+    .from(media)
+    .where(eq(media.ownerId, ownerId))
+  const objectIds = ownedMedia.filter((item) => item.storage === 'r2').map((item) => item.id)
+  if (objectIds.length === 0) return
+
+  const cfg = r2Config()
+  if (!cfg) {
+    throw new UserMediaDeletionError('Uploaded media storage is unavailable. Your account was not deleted; please try again later.')
+  }
+
+  for (let start = 0; start < objectIds.length; start += 1000) {
+    try {
+      const result = await s3(cfg).send(
+        new DeleteObjectsCommand({
+          Bucket: cfg.bucket,
+          Delete: { Objects: objectIds.slice(start, start + 1000).map((Key) => ({ Key })) },
+        }),
+      )
+      if (result.Errors?.length) throw new Error(`${result.Errors.length} media objects could not be deleted.`)
+    } catch (error) {
+      console.error('Could not remove all account media from R2.', error)
+      throw new UserMediaDeletionError('Could not delete all uploaded files. Your account was not deleted; please try again later.')
+    }
+  }
+}
+
 export type MediaResult =
   | { kind: 'redirect'; url: string }
   | { kind: 'bytes'; type: string; body: Uint8Array }
@@ -52,7 +83,8 @@ export async function resolveMedia(id: string): Promise<MediaResult | null> {
   const [row] = await db
     .select({ type: media.type, storage: media.storage })
     .from(media)
-    .where(eq(media.id, id))
+    .innerJoin(users, eq(users.id, media.ownerId))
+    .where(and(eq(media.id, id), isNull(users.suspendedAt)))
     .limit(1)
   if (!row) return null
 

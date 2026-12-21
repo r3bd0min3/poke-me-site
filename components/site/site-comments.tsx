@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { toast } from 'sonner'
@@ -72,6 +73,7 @@ export function SiteComments({
 
   return (
     <section
+      id="comments"
       aria-labelledby="site-comments-heading"
       className="rounded-xl border-2 p-4"
       style={{ background: theme.card, borderColor: theme.border, color: theme.text, boxShadow: `4px 4px 0 0 ${theme.border}` }}
@@ -101,17 +103,33 @@ export function SiteComments({
             <ul className="mb-4 flex flex-col gap-3">
               {comments.map((comment) => {
                 const canDelete = isOwner || me?.id === comment.authorId
+                const profileHref = `/u/${encodeURIComponent(comment.authorUsername)}`
                 return (
                   <li key={comment.id} className="flex items-start gap-3 border-t pt-3" style={{ borderColor: `${theme.border}40` }}>
-                    <img
-                      src={comment.authorAvatar || '/placeholder.svg'}
-                      alt=""
-                      className="size-9 shrink-0 rounded-full border object-cover"
-                      style={{ borderColor: theme.border }}
-                    />
+                    <Link
+                      href={profileHref}
+                      aria-label={`Visit @${comment.authorUsername}'s Poke Site`}
+                      className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      <img
+                        src={comment.authorAvatar || '/placeholder.svg'}
+                        alt=""
+                        className="size-9 rounded-full border object-cover"
+                        style={{ borderColor: theme.border }}
+                      />
+                    </Link>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold">
-                        {comment.authorDisplayName} <span className="font-normal opacity-65">@{comment.authorUsername} · {new Date(comment.createdAt).toLocaleString()}</span>
+                        <Link href={profileHref} className="hover:underline focus-visible:underline">
+                          {comment.authorDisplayName}{' '}
+                          <span className="font-normal opacity-65">@{comment.authorUsername}</span>
+                        </Link>
+                        {comment.authorIsOwner && (
+                          <span className="rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-primary">
+                            OWNER
+                          </span>
+                        )}{' '}
+                        <span className="font-normal opacity-65">· {new Date(comment.createdAt).toLocaleString()}</span>
                       </p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>
                     </div>

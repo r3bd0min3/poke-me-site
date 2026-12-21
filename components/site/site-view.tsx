@@ -23,7 +23,7 @@ import { PokeButton } from '@/components/site/poke-button'
 import { ProfileEditor, ProfilePanel } from '@/components/site/profile-panel'
 import { SiteComments } from '@/components/site/site-comments'
 import { ThemePanel } from '@/components/site/theme-panel'
-import { useSite } from '@/hooks/use-data'
+import { useMe, useSite } from '@/hooks/use-data'
 import { sendJSON } from '@/lib/api'
 import { fontCss, newId } from '@/lib/site-utils'
 import type { Block, BlockType, EditableSite, Overlay, PokeSite } from '@/lib/types'
@@ -42,6 +42,17 @@ function makeBlock(type: BlockType): Block {
       return { id, type, width: 2, src: '', alt: '', rotate: 0 }
     case 'music':
       return { id, type, width: 4, source: 'youtube', ref: '', title: '', style: 'classic' }
+    case 'playlist':
+      return {
+        id,
+        type,
+        width: 6,
+        heading: 'My playlist',
+        tracks: [],
+        backgroundColor: '#fff0f6',
+        textColor: '#52132f',
+        borderColor: '#e45c91',
+      }
     case 'shelf':
       return { id, type, width: 6, heading: 'Currently watching', items: [] }
   }
@@ -51,11 +62,13 @@ const ADD_OPTIONS: { type: BlockType; label: string; icon: React.ReactNode }[] =
   { type: 'text', label: 'Text box', icon: <Type /> },
   { type: 'sticker', label: 'Sticker / image', icon: <ImageIcon /> },
   { type: 'music', label: 'Music player', icon: <Music /> },
+  { type: 'playlist', label: 'Playlist', icon: <Music /> },
   { type: 'shelf', label: 'Movie / series shelf', icon: <Film /> },
 ]
 
 export function SiteView({ username, initialEdit }: { username: string; initialEdit: boolean }) {
   const { guestDemo, saveGuestDemo } = useUI()
+  const { me } = useMe()
   const { data, error, isLoading } = useSite(username)
   const [draft, setDraft] = useState<EditableSite | null>(null)
   const [saving, setSaving] = useState(false)
@@ -64,7 +77,7 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
 
-  const isOwner = data?.pokeStatus === 'self'
+  const isOwner = data?.site.userId === me?.id
   if (data && isOwner && initialEdit && !autoOpened) {
     setAutoOpened(true)
     setDraft(toEditable(data.site))
@@ -102,9 +115,20 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
     setSelectedOverlay(null)
   }
   const dropPoint = () => {
-    const rect = stageRef.current?.getBoundingClientRect()
+    const stage = stageRef.current
+    const rect = stage?.getBoundingClientRect()
+    const freeEditTab = stage?.querySelector<HTMLElement>('[aria-label="Free edit tab"]')
+    if (rect && freeEditTab && window.matchMedia('(max-width: 767px)').matches) {
+      return { x: 50, y: Math.round(freeEditTab.getBoundingClientRect().top - rect.top + 140) }
+    }
     const y = rect ? Math.max(40, Math.min(rect.height - 40, window.innerHeight / 2 - rect.top)) : 200
     return { x: 50, y: Math.round(y) }
+  }
+  const focusFreeEditTab = () => {
+    if (!window.matchMedia('(max-width: 767px)').matches) return
+    setTimeout(() => {
+      stageRef.current?.querySelector<HTMLElement>('[aria-label="Free edit tab"]')?.scrollIntoView({ behavior: 'auto', block: 'start' })
+    }, 0)
   }
 
   async function save() {
@@ -128,63 +152,65 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
   }
 
   return (
-    <div className="min-h-dvh overflow-x-clip transition-colors" style={{ background: theme.background, color: theme.text, fontFamily: fontCss(theme.font) }}>
+    <div className={`site-view-shell min-h-dvh overflow-x-clip transition-colors ${overlayEditing ? 'site-overlay-editing' : ''}`} style={{ background: theme.background, color: theme.text, fontFamily: fontCss(theme.font) }}>
       <TopBar />
       {isOwner && (
-        <div className="sticky top-[62px] z-30 border-b-2 border-border bg-card text-card-foreground">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2 font-sans">
+        <div className="sticky top-[62px] z-40 border-b-2 border-border bg-card text-card-foreground">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2 font-sans max-md:gap-1.5 max-md:px-3">
             {editing ? (
               <>
-                <span className="mr-auto text-sm font-semibold">Editing — changes preview live</span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button size="sm" variant="outline" className="border-2">
-                        <Plus data-icon="inline-start" />
-                        Add block
-                      </Button>
-                    }
-                  />
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuGroup>
-                      {ADD_OPTIONS.map((o) => (
-                        <DropdownMenuItem key={o.type} onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, makeBlock(o.type)] })}>
-                          {o.icon}
-                          {o.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  size="sm"
-                  variant={overlayMode ? 'default' : 'outline'}
-                  className="border-2"
-                  aria-pressed={overlayMode}
-                  onClick={() => setOverlayMode((on) => !on)}
-                >
-                  <Layers data-icon="inline-start" />
-                  Overlays{overlays.length > 0 ? ` (${overlays.length})` : ''}
-                </Button>
-                <Popover>
-                  <PopoverTrigger
-                    render={
-                      <Button size="sm" variant="outline" className="border-2">
-                        <Palette data-icon="inline-start" />
-                        Colors & font
-                      </Button>
-                    }
-                  />
-                  <PopoverContent align="end" className="w-72 border-2 border-border ink-shadow">
-                    <ThemePanel theme={draft.theme} onChange={(t) => setDraft({ ...draft, theme: t })} />
-                  </PopoverContent>
-                </Popover>
-                <Button size="sm" variant="ghost" onClick={stopEditing} disabled={saving}>
-                  Cancel
-                </Button>
-                <Button size="sm" className="border-2 border-border" onClick={save} disabled={saving}>
-                  {saving ? 'Saving…' : 'Save'}
-                </Button>
+                <span className="mr-auto text-sm font-semibold max-md:basis-full max-md:text-xs">Editing — changes preview live</span>
+                <div className="flex flex-wrap items-center gap-2 max-md:gap-1.5">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button size="sm" variant="outline" className="border-2">
+                          <Plus data-icon="inline-start" />
+                          Add block
+                        </Button>
+                      }
+                    />
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        {ADD_OPTIONS.filter((option) => option.type !== 'playlist' || !view.blocks.some((block) => block.type === 'playlist')).map((o) => (
+                          <DropdownMenuItem key={o.type} onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, makeBlock(o.type)] })}>
+                            {o.icon}
+                            {o.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Button
+                    size="sm"
+                    variant={overlayMode ? 'default' : 'outline'}
+                    className="border-2"
+                    aria-pressed={overlayMode}
+                    onClick={() => setOverlayMode((on) => !on)}
+                  >
+                    <Layers data-icon="inline-start" />
+                    Overlays{overlays.length > 0 ? ` (${overlays.length})` : ''}
+                  </Button>
+                  <Popover>
+                    <PopoverTrigger
+                      render={
+                        <Button size="sm" variant="outline" className="border-2">
+                          <Palette data-icon="inline-start" />
+                          Colors & font
+                        </Button>
+                      }
+                    />
+                    <PopoverContent align="end" className="w-72 border-2 border-border ink-shadow">
+                      <ThemePanel theme={draft.theme} onChange={(t) => setDraft({ ...draft, theme: t })} />
+                    </PopoverContent>
+                  </Popover>
+                  <Button size="sm" variant="ghost" onClick={stopEditing} disabled={saving}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" className="border-2 border-border" onClick={save} disabled={saving}>
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                </div>
               </>
             ) : (
               <>
@@ -198,23 +224,26 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
         </div>
       )}
 
-      <div ref={stageRef} className="relative mx-auto max-w-6xl">
+      <div ref={stageRef} className="site-stage relative mx-auto max-w-6xl">
       <OverlayLayer layer="back" overlays={overlays} interactive={overlayEditing} selectedId={selectedOverlay} onSelect={setSelectedOverlay} onChange={changeOverlay} onRemove={removeOverlay} />
-      <main className="relative z-10 grid gap-6 px-4 py-8 md:grid-cols-[340px_1fr]">
-        {editing ? (
-          <ProfileEditor site={view} onChange={setDraft} />
-        ) : (
-          <ProfilePanel
-            site={view}
-            username={username}
-            receivedPokeCount={data.receivedPokeCount}
-            showPokePrompt={!isOwner}
-          />
-        )}
+      <main className="relative grid gap-6 px-4 py-8 md:z-10 md:grid-cols-[340px_1fr]">
+        <div className="site-profile-content">
+          {editing ? (
+            <ProfileEditor site={view} onChange={setDraft} />
+          ) : (
+            <ProfilePanel
+              site={view}
+              username={username}
+              displayedBadges={data.displayedBadges}
+              receivedPokeCount={data.receivedPokeCount}
+              showPokePrompt={!isOwner}
+            />
+          )}
+        </div>
 
         <section
           aria-label="Free edit tab"
-          className="flex min-w-0 flex-col gap-4 rounded-xl border-[3px] p-4"
+          className="flex min-w-0 scroll-mt-36 flex-col gap-4 rounded-xl border-[3px] p-4"
           style={{ borderColor: theme.border, background: `${theme.card}66`, boxShadow: `5px 5px 0 0 ${theme.border}` }}
         >
           <BlockCanvas
@@ -250,6 +279,8 @@ export function SiteView({ username, initialEdit }: { username: string; initialE
           onSelect={setSelectedOverlay}
           onChange={setOverlays}
           onClose={() => setOverlayMode(false)}
+          onAdd={focusFreeEditTab}
+          stageHeight={stageRef.current?.scrollHeight ?? 1000}
           dropPoint={dropPoint}
         />
       )}

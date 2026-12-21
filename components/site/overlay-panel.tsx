@@ -15,6 +15,8 @@ interface Props {
   onSelect: (id: string | null) => void
   onChange: (overlays: Overlay[]) => void
   onClose: () => void
+  onAdd: (id: string) => void
+  stageHeight: number
   /** Where a newly added image should appear (page-relative), so it lands on screen. */
   dropPoint: () => { x: number; y: number }
 }
@@ -31,7 +33,7 @@ function Field({ label, value, children }: { label: string; value?: string; chil
   )
 }
 
-export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose, dropPoint }: Props) {
+export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose, onAdd, stageHeight, dropPoint }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   const selected = overlays.find((o) => o.id === selectedId) ?? null
@@ -62,6 +64,7 @@ export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose
       }
       onChange([...overlays, overlay])
       onSelect(overlay.id)
+      onAdd(overlay.id)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not upload that image')
     } finally {
@@ -86,9 +89,9 @@ export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose
   return (
     <section
       aria-label="Overlay images"
-      className="fixed right-3 bottom-3 left-3 z-40 grid max-h-[70dvh] gap-3 overflow-y-auto rounded-xl border-2 border-border bg-card p-3 font-sans text-card-foreground ink-shadow sm:left-auto sm:w-80"
+      className="site-overlay-panel fixed right-3 bottom-3 left-3 z-40 grid max-h-[70dvh] gap-3 overflow-y-auto rounded-xl border-2 border-border bg-card p-3 font-sans text-card-foreground ink-shadow sm:left-auto sm:w-80"
     >
-      <div className="flex items-center gap-2">
+      <div className="sticky top-0 z-10 flex items-center gap-2 bg-card">
         <h2 className="mr-auto text-sm font-semibold">
           Overlay images <span className="font-normal text-muted-foreground">({overlays.length}/{MAX_OVERLAYS})</span>
         </h2>
@@ -106,7 +109,12 @@ export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose
         onClick={() => fileRef.current?.click()}
       >
         <ImagePlus data-icon="inline-start" />
-        {uploading ? 'Uploading…' : `Add image (PNG, JPG or GIF, max ${MAX_IMAGE_MB}MB)`}
+        {uploading ? 'Uploading…' : (
+          <>
+            Add image <span className="hidden sm:inline">(PNG, JPG or GIF, max {MAX_IMAGE_MB}MB)</span>
+            <span className="sm:hidden">(max {MAX_IMAGE_MB}MB)</span>
+          </>
+        )}
       </Button>
 
       {overlays.length > 0 && (
@@ -129,6 +137,12 @@ export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose
 
       {selected ? (
         <div className="grid gap-3">
+          <Field label="Horizontal position" value={`${Math.round(selected.x)}%`}>
+            <input type="range" min={-20} max={120} step={1} value={selected.x} onChange={(e) => update({ x: Number(e.target.value) })} />
+          </Field>
+          <Field label="Vertical position" value={`${Math.round(selected.y)}px`}>
+            <input type="range" min={0} max={Math.max(stageHeight, selected.y)} step={1} value={selected.y} onChange={(e) => update({ y: Number(e.target.value) })} />
+          </Field>
           <Field label="Size" value={`${Math.round(selected.width)}%`}>
             <input type="range" min={3} max={100} step={1} value={selected.width} onChange={(e) => update({ width: Number(e.target.value) })} />
           </Field>
@@ -176,8 +190,8 @@ export function OverlayPanel({ overlays, selectedId, onSelect, onChange, onClose
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Select an image to edit it. Drag it to move, the square corner knob resizes, the round top knob rotates (hold
-          Shift to snap). Arrow keys nudge, Delete removes.
+          Select an image to edit it. Drag it on the canvas or use the position controls to place it. The corner knob
+          resizes and the top knob rotates.
         </p>
       )}
     </section>

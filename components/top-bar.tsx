@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -19,12 +20,15 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, Ban, LogOut, MessageCircle, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BadgeCheck, Ban, Heart, LogOut, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserRound } from 'lucide-react'
+import { DeleteAccountDialog } from '@/components/delete-account-dialog'
+import { CREATOR_USERNAME } from '@/lib/badges'
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   const [blockedUsersOpen, setBlockedUsersOpen] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
   const { me } = useMe()
-  const { openAuth, openChat, guestDemo, endGuestDemo } = useUI()
+  const { openAuth, openChat, guestDemo, endGuestDemo, soundsEnabled, setSoundsEnabled } = useUI()
   const demoUsers = useDemoUsers()
   const router = useRouter()
 
@@ -60,6 +64,10 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         <Link href="/" className="font-display text-2xl leading-none text-primary">
           Poke Me!
         </Link>
+        <Button variant="outline" size="sm" className="border-2" onClick={() => router.push('/posts')}>
+          <Heart data-icon="inline-start" />
+          Post
+        </Button>
         <div className="order-last w-full md:order-none md:flex-1">{children}</div>
         <div className="ml-auto flex items-center gap-2">
           {!guestDemo && demoUsers.length > 0 && (
@@ -120,18 +128,58 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                       <UserRound />
                       My Poke Site
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/posts?scope=mine')}>
+                      <Heart />
+                      My Posts
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/badges')}>
+                      <BadgeCheck />
+                      Badge Collection
+                    </DropdownMenuItem>
+                    {!me.isDemo && me.id !== 'local-demo' && me.username === CREATOR_USERNAME && (
+                      <DropdownMenuItem onClick={() => router.push('/admin')}>
+                        <ShieldCheck />
+                        Owner Admin
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={() => setBlockedUsersOpen(true)}>
                       <Ban />
                       Blocked users
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
+                  {!me.isDemo && (
+                    <>
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleteAccountOpen(true)}>
+                        <Trash2 />
+                        Delete account
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuGroup>
                     <DropdownMenuItem onClick={logout}>
                       <LogOut />
                       Log out
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="icon" className="border-2" aria-label="More options">
+                      <MoreHorizontal />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuCheckboxItem
+                    checked={soundsEnabled}
+                    onCheckedChange={(checked) => setSoundsEnabled(checked === true)}
+                  >
+                    Sound effects
+                  </DropdownMenuCheckboxItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
@@ -148,6 +196,7 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         </div>
       </div>
       <BlockedUsersDialog open={blockedUsersOpen} onOpenChange={setBlockedUsersOpen} />
+      <DeleteAccountDialog open={deleteAccountOpen} onOpenChange={setDeleteAccountOpen} />
     </header>
   )
 }

@@ -38,6 +38,7 @@ export function createLocalDemo(): LocalDemo {
     tags: [],
     socials: [],
     otherLinks: [],
+    displayBadges: [],
     theme: { ...DEFAULT_THEME },
     blocks: [
       {

@@ -18,7 +18,7 @@ const LABEL: Record<Exclude<PokeStatus, 'self'>, string> = {
   mutual: 'mutual! open chat',
 }
 
-function AgeGapCopy({ gap, name }: { gap: AgeGap; name: string }) {
+export function AgeGapCopy({ gap, name }: { gap: AgeGap; name: string }) {
   if (gap === 'minor_to_older') {
     return (
       <>
@@ -60,11 +60,13 @@ export function PokeButton({
   threadId: string | null
   theme: Theme
 }) {
-  const { me } = useMe()
+  const { me, isLoading: isMeLoading } = useMe()
   const { openAuth, openChat } = useUI()
   const [pending, setPending] = useState(false)
   const [ageGap, setAgeGap] = useState<AgeGap | null>(null)
-  if (status === 'self') return null
+  const isSelf = me?.username.toLowerCase() === username.toLowerCase()
+  const pokeStatus = status === 'self' && !isSelf && !isMeLoading ? 'none' : status
+  if (pokeStatus === 'self') return null
 
   async function poke(confirmAgeGap: boolean) {
     setPending(true)
@@ -74,7 +76,11 @@ export function PokeButton({
         confirmAgeGap,
       })
       setAgeGap(null)
-      await Promise.all([mutate(`/api/sites/${encodeURIComponent(username)}`), mutate('/api/sites'), mutate('/api/chats')])
+      await Promise.all([
+        mutate(`/api/sites/${encodeURIComponent(username)}`),
+        mutate('/api/sites'),
+        mutate((key) => typeof key === 'string' && key.startsWith('/api/chats')),
+      ])
       if (res.status === 'mutual') {
         toast.success(`It's mutual! Chat with ${displayName} is unlocked.`, {
           action: { label: 'Open chat', onClick: () => openChat(res.threadId) },
@@ -96,8 +102,8 @@ export function PokeButton({
 
   function onClick() {
     if (!me) return openAuth('login')
-    if (status === 'mutual') return openChat(threadId)
-    if (status === 'sent') return
+    if (pokeStatus === 'mutual') return openChat(threadId)
+    if (pokeStatus === 'sent') return
     void poke(false)
   }
 
@@ -106,16 +112,16 @@ export function PokeButton({
       <button
         type="button"
         onClick={onClick}
-        disabled={pending || status === 'sent'}
+        disabled={pending || pokeStatus === 'sent'}
         className="rounded-lg border-2 px-6 py-2 font-display text-xl transition-transform hover:-translate-y-0.5 active:translate-x-0.5 active:translate-y-0.5 disabled:cursor-default disabled:opacity-70"
         style={{
-          background: status === 'received' || status === 'mutual' ? theme.border : theme.card,
-          color: status === 'received' || status === 'mutual' ? theme.card : theme.text,
+          background: pokeStatus === 'received' || pokeStatus === 'mutual' ? theme.border : theme.card,
+          color: pokeStatus === 'received' || pokeStatus === 'mutual' ? theme.card : theme.text,
           borderColor: theme.border,
           boxShadow: `3px 3px 0 0 ${theme.border}`,
         }}
       >
-        {pending && !ageGap ? 'poking…' : LABEL[status]}
+        {pending && !ageGap ? 'poking…' : LABEL[pokeStatus]}
       </button>
 
       <Dialog open={ageGap !== null} onOpenChange={(open) => !open && setAgeGap(null)}>

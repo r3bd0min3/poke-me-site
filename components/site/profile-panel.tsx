@@ -3,7 +3,9 @@
 import { Camera, ExternalLink, Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { BadgePill } from '@/components/badge-pill'
 import { Input } from '@/components/ui/input'
+import { CREATOR_BADGE, CREATOR_USERNAME } from '@/lib/badges'
 import { uploadFile } from '@/lib/api'
 import {
   BIO_LIMIT,
@@ -20,7 +22,7 @@ import {
   SexualityMarker,
   STANDARD_SEXUALITY_CHOICES,
 } from '@/components/sexuality-picker'
-import type { EditableSite, SocialLink, Theme } from '@/lib/types'
+import type { BadgeDefinition, EditableSite, SocialLink, Theme } from '@/lib/types'
 
 function cardStyle(theme: Theme): React.CSSProperties {
   return { background: theme.card, borderColor: theme.border, color: theme.text, boxShadow: `4px 4px 0 0 ${theme.border}` }
@@ -48,17 +50,23 @@ function ProfileLinkSection({ title, links, theme }: { title: string; links: Soc
 export function ProfilePanel({
   site,
   username,
+  displayedBadges,
   receivedPokeCount,
   showPokePrompt,
 }: {
   site: EditableSite
   username: string
+  displayedBadges: BadgeDefinition[]
   receivedPokeCount: number | null
   showPokePrompt: boolean
 }) {
   const { theme } = site
   const facts = [site.age != null ? String(site.age) : '', site.pronouns].filter(Boolean)
   const flagKey = sexualityFlagKey(site.sexuality, site.sexualityFlag)
+  const visibleBadges = [
+    ...(username.toLowerCase() === CREATOR_USERNAME ? [CREATOR_BADGE] : []),
+    ...displayedBadges,
+  ]
   return (
     <aside className="flex flex-col items-center gap-5">
       <img
@@ -70,6 +78,11 @@ export function ProfilePanel({
       <div className="flex w-full flex-col gap-3 rounded-xl border-2 p-4" style={cardStyle(theme)}>
         <div className="text-center">
           <h1 className="text-2xl leading-tight font-bold text-balance">{site.displayName}</h1>
+          {visibleBadges.length > 0 && (
+            <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+              {visibleBadges.map((badge) => <BadgePill key={badge.id} badge={badge} />)}
+            </div>
+          )}
           <p className="text-sm opacity-70">@{username}</p>
           {facts.length > 0 && <p className="mt-1 text-sm font-semibold">{facts.join(' · ')}</p>}
           {site.sexuality && (

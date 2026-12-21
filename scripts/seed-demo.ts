@@ -28,12 +28,14 @@ async function main() {
       showPokeCount: true,
       commentsEnabled: false,
       otherLinks: [],
+      displayBadges: ['beta-tester'],
       userId: id,
       updatedAt: now - index * 60_000,
     }
     await db.transaction(async (tx) => {
       await tx.insert(schema.users).values({ id, username: seedSite.username, ...creds, isDemo: true, createdAt: now - (SEED_SITES.length - index) * 60_000 })
       await tx.insert(schema.sites).values({ ...site, searchText: buildSearchText(site) })
+      await tx.insert(schema.userBadges).values({ userId: id, badgeId: 'beta-tester', earnedAt: now })
     })
     created++
   }

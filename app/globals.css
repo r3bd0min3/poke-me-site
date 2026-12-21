@@ -81,3 +81,23 @@
   background-image: radial-gradient(color-mix(in oklab, var(--primary) 14%, transparent) 1.5px, transparent 1.5px);
   background-size: 22px 22px;
 }
+
+@media (max-width: 767px) {
+  .site-profile-content {
+    position: relative;
+    z-index: 30;
+  }
+
+  .site-overlay-interactive.site-overlay-back {
+    z-index: 0;
+  }
+
+  .site-overlay-panel {
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    max-height: min(42dvh, calc(100dvh - env(safe-area-inset-top) - 5rem));
+  }
+
+  .site-overlay-editing {
+    padding-bottom: calc(42dvh + env(safe-area-inset-bottom) + 1rem);
+  }
+}

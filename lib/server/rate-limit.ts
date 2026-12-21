@@ -17,6 +17,7 @@ export const RULES = {
   signupDay: { limit: 12, windowSec: 24 * 60 * 60 },
   login: { limit: 30, windowSec: 10 * 60 },
   loginUser: { limit: 8, windowSec: 10 * 60 },
+  accountDelete: { limit: 5, windowSec: 60 * 60 },
   // Social actions (keyed by user)
   poke: { limit: 15, windowSec: 10 * 60 },
   pokeDay: { limit: 80, windowSec: 24 * 60 * 60 },
@@ -26,9 +27,15 @@ export const RULES = {
   comment: { limit: 5, windowSec: 60 },
   commentDay: { limit: 50, windowSec: 24 * 60 * 60 },
   commentDelete: { limit: 30, windowSec: 60 * 60 },
+  post: { limit: 5, windowSec: 60 },
+  postDay: { limit: 50, windowSec: 24 * 60 * 60 },
+  postComment: { limit: 10, windowSec: 60 },
+  postNuzzle: { limit: 60, windowSec: 60 },
   // Content (keyed by user)
   save: { limit: 20, windowSec: 5 * 60 },
   saveDay: { limit: 300, windowSec: 24 * 60 * 60 },
+  badgeDisplay: { limit: 30, windowSec: 5 * 60 },
+  adminAction: { limit: 60, windowSec: 60 },
   upload: { limit: 8, windowSec: 10 * 60 },
   uploadDay: { limit: 40, windowSec: 24 * 60 * 60 },
   // External API (keyed by IP)

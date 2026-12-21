@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId, jsonError } from '@/lib/server/auth'
 import { limit } from '@/lib/server/rate-limit'
-import { addMessage, getThread, isBlockedBetween, messagesFor } from '@/lib/server/store'
+import { addMessage, getThread, getUserById, isBlockedBetween, messagesFor } from '@/lib/server/store'
 
 const MAX_LENGTH = 1000
 // Reject anything that smuggles file data into a text message.
@@ -14,6 +14,9 @@ async function authorizedThread(id: string) {
   if (!thread || (thread.userA !== userId && thread.userB !== userId) || (await isBlockedBetween(thread.userA, thread.userB))) {
     return { error: jsonError('Chat not found', 404) }
   }
+  const peerId = thread.userA === userId ? thread.userB : thread.userA
+  const peer = await getUserById(peerId)
+  if (!peer || peer.suspendedAt !== null) return { error: jsonError('Chat not found', 404) }
   return { userId, thread }
 }
 

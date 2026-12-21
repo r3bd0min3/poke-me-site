@@ -6,11 +6,12 @@ import {
   MBTI_TYPES,
   MIN_AGE,
   SEXUALITY_FLAG_DESIGNS,
+  extractSpotifyTrackId,
   extractYouTubeId,
   isHexColor,
   newId,
 } from '../site-utils'
-import type { Block, BlockWidth, EditableSite, FontKey, Overlay, ShelfItem, SocialLink, Theme } from '../types'
+import type { Block, BlockWidth, EditableSite, FontKey, Overlay, PlaylistTrack, ShelfItem, SocialLink, Theme } from '../types'
 
 const FONT_KEYS = new Set(FONT_OPTIONS.map((f) => f.key))
 const WIDTHS = new Set<BlockWidth>([2, 3, 4, 6])
@@ -96,6 +97,34 @@ function shelfItem(value: unknown): ShelfItem {
   }
 }
 
+function playlistTrack(value: unknown): PlaylistTrack {
+  const v = (value ?? {}) as Record<string, unknown>
+  const raw = str(v.ref, 512, 'Playlist link').trim()
+  const spotifyId = extractSpotifyTrackId(raw)
+  if (spotifyId) {
+    return {
+      id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId('pt'),
+      source: 'spotify',
+      ref: spotifyId,
+    }
+  }
+  const youtubeId = extractYouTubeId(raw)
+  if (youtubeId) {
+    return {
+      id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId('pt'),
+      source: 'youtube',
+      ref: youtubeId,
+    }
+  }
+  throw new ValidationError('Playlist tracks must be Spotify or YouTube links')
+}
+
+function playlistColor(value: unknown, fallback: string, field: string): string {
+  if (value == null || value === '') return fallback
+  if (!isHexColor(value)) throw new ValidationError(`${field} must be a hex color`)
+  return value
+}
+
 function blockOf(value: unknown): Block {
   const v = (value ?? {}) as Record<string, unknown>
   const id = typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId()
@@ -124,18 +153,37 @@ function blockOf(value: unknown): Block {
         rotate: Math.max(-30, Math.min(30, Number(v.rotate) || 0)),
       }
     case 'music': {
-      const source = v.source === 'mp3' ? 'mp3' : 'youtube'
+      const source = v.source === 'mp3' || v.source === 'spotify' ? v.source : 'youtube'
       let ref = ''
       if (source === 'youtube') {
         const raw = str(v.ref, 512, 'YouTube link')
         ref = raw ? (extractYouTubeId(raw) ?? '') : ''
         if (raw && !ref) throw new ValidationError('That YouTube link could not be read')
+      } else if (source === 'spotify') {
+        const raw = str(v.ref, 512, 'Spotify track link')
+        ref = raw ? (extractSpotifyTrackId(raw) ?? '') : ''
+        if (raw && !ref) throw new ValidationError('That Spotify track link could not be read')
       } else {
         ref = str(v.ref, 512, 'MP3')
         if (ref && !/^\/api\/media\/[\w-]+$/.test(ref)) throw new ValidationError('MP3s must be uploaded')
       }
       const style = ['classic', 'vinyl', 'cassette', 'minimal', 'neon'].includes(v.style as string) ? v.style as import('../types').MusicStyle : 'classic'
       return { id, width, height, type: 'music', source, ref, title: str(v.title, 120, 'Track title'), style }
+    }
+    case 'playlist': {
+      const tracks = Array.isArray(v.tracks) ? v.tracks : []
+      if (tracks.length > 6) throw new ValidationError('A playlist can have at most 6 tracks')
+      return {
+        id,
+        width,
+        height,
+        type: 'playlist',
+        heading: str(v.heading, 80, 'Playlist heading').trim() || 'My playlist',
+        tracks: tracks.map(playlistTrack),
+        backgroundColor: playlistColor(v.backgroundColor, '#fff0f6', 'Playlist background'),
+        textColor: playlistColor(v.textColor, '#52132f', 'Playlist text'),
+        borderColor: playlistColor(v.borderColor, '#e45c91', 'Playlist border'),
+      }
     }
     case 'shelf':
       return {
@@ -192,6 +240,10 @@ export function sanitizeSite(input: unknown): EditableSite {
 
   const blocks = Array.isArray(v.blocks) ? v.blocks : []
   if (blocks.length > MAX_BLOCKS) throw new ValidationError(`Max ${MAX_BLOCKS} blocks`)
+  const sanitizedBlocks = blocks.map(blockOf)
+  if (sanitizedBlocks.filter((block) => block.type === 'playlist').length > 1) {
+    throw new ValidationError('Only one playlist box is allowed per Poke Site')
+  }
 
   const overlays = Array.isArray(v.overlays) ? v.overlays : []
   if (overlays.length > MAX_OVERLAYS) throw new ValidationError(`Max ${MAX_OVERLAYS} overlay images`)
@@ -220,8 +272,9 @@ export function sanitizeSite(input: unknown): EditableSite {
     tags: stringList(v.tags, 12, 30, 'Tag'),
     socials,
     otherLinks,
+    displayBadges: stringList(v.displayBadges, 25, 60, 'Badge'),
     theme: theme(v.theme),
-    blocks: blocks.map(blockOf),
+    blocks: sanitizedBlocks,
     overlays: overlays.map(overlayOf),
   }
 }

@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { MusicBlockEditor, MusicBlockView } from '@/components/site/blocks/music-block'
+import { PlaylistBlockEditor, PlaylistBlockView } from '@/components/site/blocks/playlist-block'
 import { ShelfBlockEditor, ShelfBlockView } from '@/components/site/blocks/shelf-block'
 import { StickerBlockEditor, StickerBlockView, TextBlockEditor, TextBlockView } from '@/components/site/blocks/basic-blocks'
 import type { Block, BlockWidth, Theme } from '@/lib/types'
@@ -38,6 +39,7 @@ const TYPE_LABEL: Record<Block['type'], string> = {
   text: 'Text',
   sticker: 'Sticker',
   music: 'Music',
+  playlist: 'Playlist',
   shelf: 'Movie shelf',
 }
 
@@ -72,7 +74,7 @@ export function BlockCanvas({ blocks, theme, editing, onChange }: Props) {
   if (blocks.length === 0) {
     return (
       <p className="rounded-xl border-2 border-dashed p-10 text-center opacity-70" style={{ borderColor: theme.border }}>
-        {editing ? 'Your canvas is empty — use “Add block” to drop in text, stickers, music or a movie shelf.' : 'Nothing here yet.'}
+        {editing ? 'Your canvas is empty — use “Add block” to drop in text, stickers, music, a playlist or a movie shelf.' : 'Nothing here yet.'}
       </p>
     )
   }
@@ -213,6 +215,8 @@ function BlockView({ block }: { block: Block }) {
       return <StickerBlockView block={block} />
     case 'music':
       return <MusicBlockView block={block} />
+    case 'playlist':
+      return <PlaylistBlockView block={block} />
     case 'shelf':
       return <ShelfBlockView block={block} />
   }
@@ -226,6 +230,8 @@ function BlockEditor({ block, onChange }: { block: Block; onChange: (b: Block) =
       return <StickerBlockEditor block={block} onChange={onChange} />
     case 'music':
       return <MusicBlockEditor block={block} onChange={onChange} />
+    case 'playlist':
+      return <PlaylistBlockEditor block={block} onChange={onChange} />
     case 'shelf':
       return <ShelfBlockEditor block={block} onChange={onChange} />
   }

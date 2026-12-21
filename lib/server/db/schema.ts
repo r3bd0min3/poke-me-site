@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   customType,
@@ -10,7 +11,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import type { Block, Overlay, SocialLink, Theme } from '../../types'
+import type { BadgeRarity, Block, Overlay, SocialLink, Theme } from '../../types'
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -29,6 +30,8 @@ export const users = pgTable(
     passwordHash: text('password_hash').notNull(),
     salt: text('salt').notNull(),
     isDemo: boolean('is_demo').notNull().default(false),
+    suspendedAt: ms('suspended_at'),
+    suspensionReason: text('suspension_reason'),
     createdAt: ms('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_uq').on(t.username)],
@@ -59,6 +62,7 @@ export const sites = pgTable(
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     socials: jsonb('socials').$type<SocialLink[]>().notNull().default([]),
     otherLinks: jsonb('other_links').$type<SocialLink[]>().notNull().default([]),
+    displayBadges: jsonb('display_badges').$type<string[]>().notNull().default([]),
     theme: jsonb('theme').$type<Theme>().notNull(),
     blocks: jsonb('blocks').$type<Block[]>().notNull().default([]),
     overlays: jsonb('overlays').$type<Overlay[]>().notNull().default([]),
@@ -114,6 +118,52 @@ export const siteComments = pgTable(
     index('site_comments_owner_created_idx').on(t.siteOwnerId, t.createdAt),
     index('site_comments_author_idx').on(t.authorId),
   ],
+)
+
+export const posts = pgTable(
+  'posts',
+  {
+    id: text('id').primaryKey(),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull().default(''),
+    mediaUrl: text('media_url'),
+    mediaType: text('media_type'),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('posts_author_created_idx').on(t.authorId, t.createdAt), index('posts_created_idx').on(t.createdAt)],
+)
+
+export const postNuzzles = pgTable(
+  'post_nuzzles',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] }), index('post_nuzzles_user_idx').on(t.userId, t.createdAt)],
+)
+
+export const postComments = pgTable(
+  'post_comments',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references((): AnyPgColumn => postComments.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('post_comments_post_created_idx').on(t.postId, t.createdAt), index('post_comments_parent_idx').on(t.parentId)],
 )
 
 export const userBlocks = pgTable(
@@ -172,8 +222,11 @@ export const notifications = pgTable(
     fromUserId: text('from_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'poke' | 'mutual'>().notNull(),
+    type: text('type').$type<'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded' | 'site_comment' | 'post_nuzzle'>().notNull(),
     threadId: text('thread_id').references(() => threads.id, { onDelete: 'set null' }),
+    badgeTitle: text('badge_title'),
+    siteOwnerId: text('site_owner_id').references(() => users.id, { onDelete: 'cascade' }),
+    postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }),
     createdAt: ms('created_at').notNull(),
     read: boolean('read').notNull().default(false),
   },
@@ -202,4 +255,50 @@ export const rateLimits = pgTable(
     count: integer('count').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limits_window_idx').on(t.windowStart)],
+)
+
+export const userBadges = pgTable(
+  'user_badges',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    badgeId: text('badge_id').notNull(),
+    earnedAt: ms('earned_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.badgeId] }),
+    index('user_badges_badge_idx').on(t.badgeId),
+  ],
+)
+
+export const customBadges = pgTable(
+  'custom_badges',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    rarity: text('rarity').$type<BadgeRarity>().notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('custom_badges_created_idx').on(t.createdAt)],
+)
+
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: text('id').primaryKey(),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    action: text('action').notNull(),
+    targetUserId: text('target_user_id').notNull(),
+    targetUsername: text('target_username').notNull(),
+    details: jsonb('details').$type<Record<string, string | number | boolean | null>>().notNull().default({}),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [index('admin_audit_created_idx').on(t.createdAt), index('admin_audit_target_idx').on(t.targetUserId, t.createdAt)],
 )

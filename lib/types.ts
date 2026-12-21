@@ -30,10 +30,25 @@ export type AvatarShape = 'circle' | 'square'
 export interface MusicBlock extends BaseBlock {
   type: 'music'
   style: MusicStyle
-  source: 'youtube' | 'mp3'
-  /** YouTube video id when source is youtube, audio URL when source is mp3. */
+  source: 'youtube' | 'spotify' | 'mp3'
+  /** Provider-specific track/video id or uploaded audio URL. */
   ref: string
   title: string
+}
+
+export interface PlaylistTrack {
+  id: string
+  source: 'youtube' | 'spotify'
+  ref: string
+}
+
+export interface PlaylistBlock extends BaseBlock {
+  type: 'playlist'
+  heading: string
+  tracks: PlaylistTrack[]
+  backgroundColor: string
+  textColor: string
+  borderColor: string
 }
 
 export interface ShelfItem {
@@ -50,8 +65,66 @@ export interface ShelfBlock extends BaseBlock {
   items: ShelfItem[]
 }
 
-export type Block = TextBlock | StickerBlock | MusicBlock | ShelfBlock
+export type Block = TextBlock | StickerBlock | MusicBlock | PlaylistBlock | ShelfBlock
 export type BlockType = Block['type']
+
+export type BadgeRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
+export type BadgeMetric = 'comments' | 'pokesGiven' | 'pokesReceived' | 'nuzzlesGiven' | 'nuzzlesReceived'
+
+export interface BadgeDefinition {
+  id: string
+  title: string
+  description: string
+  kind: 'creator' | 'beta' | 'custom' | BadgeMetric
+  rarity: BadgeRarity
+  threshold?: number
+  verified?: boolean
+}
+
+export interface BadgeCollectionEntry extends BadgeDefinition {
+  earned: boolean
+  current: number
+  earnedAt: number | null
+  displayed: boolean
+}
+
+export interface AdminUserSummary {
+  id: string
+  username: string
+  displayName: string
+  avatar: string
+  createdAt: number
+  isDemo: boolean
+  suspendedAt: number | null
+  suspensionReason: string | null
+  site: PokeSite
+}
+
+export interface AdminComment {
+  id: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  siteOwnerId: string
+  siteOwnerUsername: string
+  text: string
+  createdAt: number
+}
+
+export interface AdminAuditEntry {
+  id: string
+  actorUsername: string
+  action: string
+  targetUserId: string
+  targetUsername: string
+  details: Record<string, string | number | boolean | null>
+  createdAt: number
+}
+
+export interface AdminCustomBadge extends BadgeDefinition {
+  createdAt: number
+  recipients: number
+}
 
 export interface Theme {
   background: string
@@ -105,6 +178,7 @@ export interface PokeSite {
   tags: string[]
   socials: SocialLink[]
   otherLinks: SocialLink[]
+  displayBadges: string[]
   theme: Theme
   blocks: Block[]
   overlays: Overlay[]
@@ -152,6 +226,7 @@ export interface SitePreview {
 
 export interface SiteDetail {
   site: PokeSite
+  displayedBadges: BadgeDefinition[]
   pokeStatus: PokeStatus
   threadId: string | null
   receivedPokeCount: number | null
@@ -163,23 +238,61 @@ export interface SiteComment {
   authorUsername: string
   authorDisplayName: string
   authorAvatar: string
+  authorIsOwner: boolean
   text: string
   createdAt: number
 }
 
 export interface AppNotification {
   id: string
-  type: 'poke' | 'mutual'
+  type: 'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded' | 'site_comment' | 'post_nuzzle'
   fromUsername: string
   fromDisplayName: string
   threadId: string | null
+  pokedBack: boolean
+  badgeTitle: string | null
+  siteOwnerUsername: string | null
+  postId: string | null
   createdAt: number
   read: boolean
+}
+
+export interface PostEntry {
+  id: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  authorAvatar: string
+  age: number | null
+  sexuality: string
+  languages: string[]
+  mbti: string
+  fandoms: string[]
+  text: string
+  mediaUrl: string | null
+  mediaType: string | null
+  createdAt: number
+  nuzzled: boolean
+  commentCount: number
+}
+
+export interface PostComment {
+  id: string
+  postId: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  authorAvatar: string
+  parentId: string | null
+  text: string
+  createdAt: number
 }
 
 export interface ChatSummary {
   id: string
   other: PublicUser
+  lastMessageId: string | null
+  lastMessageSenderId: string | null
   lastMessage: string | null
   lastAt: number
 }

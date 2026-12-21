@@ -188,6 +188,25 @@ export function extractYouTubeId(input: string): string | null {
   }
 }
 
+export function extractSpotifyTrackId(input: string): string | null {
+  const raw = input.trim()
+  if (/^[a-zA-Z0-9]{22}$/.test(raw)) return raw
+  const spotifyUri = raw.match(/^spotify:track:([a-zA-Z0-9]{22})$/)
+  if (spotifyUri) return spotifyUri[1]
+
+  try {
+    const url = new URL(raw)
+    if (url.hostname.replace(/^www\./, '') !== 'open.spotify.com') return null
+    const parts = url.pathname.split('/').filter(Boolean)
+    if (/^intl-[a-z]{2}(?:-[a-z]{2})?$/i.test(parts[0] ?? '')) parts.shift()
+    if (parts[0] === 'embed') parts.shift()
+    const trackId = parts[0] === 'track' ? parts[1] : null
+    return trackId && /^[a-zA-Z0-9]{22}$/.test(trackId) ? trackId : null
+  } catch {
+    return null
+  }
+}
+
 /** Every piece of text on a site, used by the directory search. */
 export function buildSearchText(site: PokeSite): string {
   const parts: string[] = [

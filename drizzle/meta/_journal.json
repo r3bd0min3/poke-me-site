@@ -43,6 +43,41 @@
       "when": 1797740960591,
       "tag": "0005_bright_wong",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797787026748,
+      "tag": "0006_glamorous_shooting_star",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797791721650,
+      "tag": "0007_lucky_morlun",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797800765949,
+      "tag": "0008_square_mockingbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797865227768,
+      "tag": "0009_little_adam_destine",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797865793726,
+      "tag": "0010_living_blizzard",
+      "breakpoints": true
     }
   ]
 }
