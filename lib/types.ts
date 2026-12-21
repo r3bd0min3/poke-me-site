@@ -69,7 +69,7 @@ export type Block = TextBlock | StickerBlock | MusicBlock | PlaylistBlock | Shel
 export type BlockType = Block['type']
 
 export type BadgeRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
-export type BadgeMetric = 'comments' | 'pokesGiven' | 'pokesReceived'
+export type BadgeMetric = 'comments' | 'pokesGiven' | 'pokesReceived' | 'nuzzlesGiven' | 'nuzzlesReceived'
 
 export interface BadgeDefinition {
   id: string
@@ -245,14 +245,47 @@ export interface SiteComment {
 
 export interface AppNotification {
   id: string
-  type: 'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded'
+  type: 'poke' | 'mutual' | 'badge_earned' | 'custom_badge_awarded' | 'site_comment' | 'post_nuzzle'
   fromUsername: string
   fromDisplayName: string
   threadId: string | null
   pokedBack: boolean
   badgeTitle: string | null
+  siteOwnerUsername: string | null
+  postId: string | null
   createdAt: number
   read: boolean
+}
+
+export interface PostEntry {
+  id: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  authorAvatar: string
+  age: number | null
+  sexuality: string
+  languages: string[]
+  mbti: string
+  fandoms: string[]
+  text: string
+  mediaUrl: string | null
+  mediaType: string | null
+  createdAt: number
+  nuzzled: boolean
+  commentCount: number
+}
+
+export interface PostComment {
+  id: string
+  postId: string
+  authorId: string
+  authorUsername: string
+  authorDisplayName: string
+  authorAvatar: string
+  parentId: string | null
+  text: string
+  createdAt: number
 }
 
 export interface ChatSummary {

@@ -73,6 +73,7 @@ export function SiteComments({
 
   return (
     <section
+      id="comments"
       aria-labelledby="site-comments-heading"
       className="rounded-xl border-2 p-4"
       style={{ background: theme.card, borderColor: theme.border, color: theme.text, boxShadow: `4px 4px 0 0 ${theme.border}` }}

@@ -38,6 +38,18 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   { id: 'beloved-by-the-pokeverse', title: 'Beloved by the Pokeverse', description: 'Receive 200 pokes.', kind: 'pokesReceived', rarity: 'epic', threshold: 200 },
   { id: 'poke-celebrity', title: 'Poke Celebrity', description: 'Receive 500 pokes.', kind: 'pokesReceived', rarity: 'epic', threshold: 500 },
   { id: 'poke-royalty', title: 'Poke Royalty', description: 'Receive 1,000 pokes.', kind: 'pokesReceived', rarity: 'legendary', threshold: 1000 },
+  { id: 'first-nuzzle-given', title: 'First Nuzzle', description: 'Nuzzle your first post.', kind: 'nuzzlesGiven', rarity: 'common', threshold: 1 },
+  { id: 'nuzzle-friend', title: 'Nuzzle Friend', description: 'Nuzzle 10 posts.', kind: 'nuzzlesGiven', rarity: 'uncommon', threshold: 10 },
+  { id: 'nuzzle-enthusiast', title: 'Nuzzle Enthusiast', description: 'Nuzzle 50 posts.', kind: 'nuzzlesGiven', rarity: 'rare', threshold: 50 },
+  { id: 'nuzzle-champion', title: 'Nuzzle Champion', description: 'Nuzzle 200 posts.', kind: 'nuzzlesGiven', rarity: 'epic', threshold: 200 },
+  { id: 'nuzzle-legend', title: 'Nuzzle Legend', description: 'Nuzzle 500 posts.', kind: 'nuzzlesGiven', rarity: 'epic', threshold: 500 },
+  { id: 'nuzzle-icon', title: 'Nuzzle Icon', description: 'Nuzzle 1,000 posts.', kind: 'nuzzlesGiven', rarity: 'legendary', threshold: 1000 },
+  { id: 'first-nuzzle-received', title: 'First Nuzzle Received', description: 'Receive your first Nuzzle on a post.', kind: 'nuzzlesReceived', rarity: 'common', threshold: 1 },
+  { id: 'nuzzle-magnet', title: 'Nuzzle Magnet', description: 'Receive 10 Nuzzles on your posts.', kind: 'nuzzlesReceived', rarity: 'uncommon', threshold: 10 },
+  { id: 'nuzzle-favorite', title: 'Community Favorite', description: 'Receive 50 Nuzzles on your posts.', kind: 'nuzzlesReceived', rarity: 'rare', threshold: 50 },
+  { id: 'nuzzle-beloved', title: 'Beloved Creator', description: 'Receive 200 Nuzzles on your posts.', kind: 'nuzzlesReceived', rarity: 'epic', threshold: 200 },
+  { id: 'nuzzle-celebrity', title: 'Nuzzle Celebrity', description: 'Receive 500 Nuzzles on your posts.', kind: 'nuzzlesReceived', rarity: 'epic', threshold: 500 },
+  { id: 'nuzzle-royalty', title: 'Nuzzle Royalty', description: 'Receive 1,000 Nuzzles on your posts.', kind: 'nuzzlesReceived', rarity: 'legendary', threshold: 1000 },
 ]
 
 export const BADGE_BY_ID = new Map(

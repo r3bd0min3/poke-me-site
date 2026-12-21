@@ -8,6 +8,7 @@ const MB = 1024 * 1024
 const KINDS = {
   image: { max: MAX_IMAGE_MB * MB, types: ['image/png', 'image/jpeg', 'image/gif'] },
   audio: { max: MAX_AUDIO_MB * MB, types: ['audio/mpeg', 'audio/mp3'] },
+  video: { max: 4 * MB, types: ['video/mp4', 'video/webm'] },
 } as const
 
 function sniff(bytes: Uint8Array): string | null {
@@ -17,6 +18,8 @@ function sniff(bytes: Uint8Array): string | null {
   if (b(0) === 0x47 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x38) return 'image/gif'
   if (b(0) === 0x49 && b(1) === 0x44 && b(2) === 0x33) return 'audio/mpeg'
   if (b(0) === 0xff && (b(1) & 0xe0) === 0xe0) return 'audio/mpeg'
+  if (b(0) === 0x1a && b(1) === 0x45 && b(2) === 0xdf && b(3) === 0xa3) return 'video/webm'
+  if (b(4) === 0x66 && b(5) === 0x74 && b(6) === 0x79 && b(7) === 0x70) return 'video/mp4'
   return null
 }
 
@@ -27,7 +30,8 @@ export async function POST(request: Request) {
   if (tooMany) return tooMany
   const form = await request.formData().catch(() => null)
   const file = form?.get('file')
-  const kind = form?.get('kind') === 'audio' ? 'audio' : 'image'
+  const requestedKind = form?.get('kind')
+  const kind = requestedKind === 'audio' || requestedKind === 'video' ? requestedKind : 'image'
   if (!(file instanceof File)) return jsonError('No file received', 400)
 
   const rule = KINDS[kind]
@@ -35,7 +39,14 @@ export async function POST(request: Request) {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const detected = sniff(bytes)
   if (!detected || !(rule.types as readonly string[]).includes(detected)) {
-    return jsonError(kind === 'audio' ? 'Only MP3 files are supported' : 'Only PNG, JPG and GIF images are supported', 415)
+    return jsonError(
+      kind === 'audio'
+        ? 'Only MP3 files are supported'
+        : kind === 'video'
+          ? 'Only MP4 and WebM videos are supported'
+          : 'Only PNG, JPG and GIF images are supported',
+      415,
+    )
   }
 
   const id = newId('f')

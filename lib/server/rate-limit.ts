@@ -27,6 +27,10 @@ export const RULES = {
   comment: { limit: 5, windowSec: 60 },
   commentDay: { limit: 50, windowSec: 24 * 60 * 60 },
   commentDelete: { limit: 30, windowSec: 60 * 60 },
+  post: { limit: 5, windowSec: 60 },
+  postDay: { limit: 50, windowSec: 24 * 60 * 60 },
+  postComment: { limit: 10, windowSec: 60 },
+  postNuzzle: { limit: 60, windowSec: 60 },
   // Content (keyed by user)
   save: { limit: 20, windowSec: 5 * 60 },
   saveDay: { limit: 300, windowSec: 24 * 60 * 60 },

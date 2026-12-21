@@ -63,7 +63,21 @@ export function NotificationBell() {
         toast.success(`The owner awarded you the custom badge ${n.badgeTitle ?? 'a badge'}.`, {
           description: "It's now in your badge collection.",
         })
-      else
+      else if (n.type === 'post_nuzzle') {
+        const postUrl = n.postId
+          ? `/posts?scope=mine&focus=${encodeURIComponent(n.postId)}`
+          : '/posts?scope=mine'
+        toast(`${n.fromDisplayName} Nuzzled your post.`, {
+          action: { label: 'View post', onClick: () => window.location.assign(postUrl) },
+        })
+      } else if (n.type === 'site_comment') {
+        const ownerUsername = n.siteOwnerUsername
+        toast.success(`${n.fromDisplayName} commented on your Poke Site.`, {
+          action: ownerUsername
+            ? { label: 'View comment', onClick: () => window.location.assign(`/u/${encodeURIComponent(ownerUsername)}#comments`) }
+            : undefined,
+        })
+      } else
         toast.success(`You received ${n.badgeTitle ?? 'a badge'}!`, {
           description: "It's now in your badge collection.",
         })
@@ -142,9 +156,9 @@ export function NotificationBell() {
           }
         />
         <PopoverContent align="end" className="w-80 border-2 border-border p-0 ink-shadow">
-          <p className="border-b-2 border-border px-4 py-2 font-display text-lg">Pokes</p>
+          <p className="border-b-2 border-border px-4 py-2 font-display text-lg">Notifications</p>
           {notifications.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">No pokes yet. Go poke someone!</p>
+            <p className="px-4 py-6 text-sm text-muted-foreground">No notifications yet.</p>
           ) : (
             <ul className="max-h-80 overflow-y-auto">
               {notifications.map((n) => (
@@ -166,6 +180,42 @@ export function NotificationBell() {
                           badge collection
                         </Link>
                         .
+                      </>
+                    ) : n.type === 'post_nuzzle' ? (
+                      <>
+                        <Link
+                          href={`/u/${encodeURIComponent(n.fromUsername)}`}
+                          className="font-semibold underline-offset-4 hover:underline"
+                        >
+                          {n.fromDisplayName}
+                        </Link>{' '}
+                        Nuzzled your{' '}
+                        <Link
+                          href={n.postId
+                            ? `/posts?scope=mine&focus=${encodeURIComponent(n.postId)}`
+                            : '/posts?scope=mine'}
+                          className="font-semibold underline-offset-4 hover:underline"
+                        >
+                          post
+                        </Link>
+                      </>
+                    ) : n.type === 'site_comment' ? (
+                      <>
+                        <Link
+                          href={`/u/${encodeURIComponent(n.fromUsername)}`}
+                          className="font-semibold underline-offset-4 hover:underline"
+                        >
+                          {n.fromDisplayName}
+                        </Link>{' '}
+                        commented on your{' '}
+                        {n.siteOwnerUsername ? (
+                          <Link
+                            href={`/u/${encodeURIComponent(n.siteOwnerUsername)}#comments`}
+                            className="font-semibold underline-offset-4 hover:underline"
+                          >
+                            Poke Site
+                          </Link>
+                        ) : 'Poke Site'}
                       </>
                     ) : (
                       <>
@@ -199,6 +249,19 @@ export function NotificationBell() {
                   ) : n.type === 'mutual' && n.threadId ? (
                     <Button size="xs" className="border-2 border-border" onClick={() => openChat(n.threadId)}>
                       Chat
+                    </Button>
+                  ) : n.type === 'post_nuzzle' ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="border-2"
+                      onClick={() => window.location.assign(
+                        n.postId
+                          ? `/posts?scope=mine&focus=${encodeURIComponent(n.postId)}`
+                          : '/posts?scope=mine',
+                      )}
+                    >
+                      View
                     </Button>
                   ) : null}
                   <Button

@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, count, desc, eq, ilike, inArray, isNull, notInArray, ne, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, exists, ilike, inArray, isNull, not, notInArray, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { DEFAULT_THEME, buildSearchText, isStandardSexuality, newId } from '../site-utils'
 import type {
@@ -17,6 +17,8 @@ import type {
   EditableSite,
   PokeSite,
   PokeStatus,
+  PostComment,
+  PostEntry,
   PublicUser,
   SiteComment,
   SitePreview,
@@ -27,7 +29,11 @@ import {
   adminAuditLog,
   customBadges,
   messages,
+  media,
   notifications,
+  postComments,
+  postNuzzles,
+  posts,
   pokes,
   sessions,
   siteComments,
@@ -118,20 +124,34 @@ const orderedPair = (a: string, b: string): [string, string] => (a < b ? [a, b] 
 type BadgeCounts = Record<BadgeMetric, number>
 
 async function getBadgeCounts(userId: string): Promise<BadgeCounts> {
-  const [commentRows, givenRows, receivedRows] = await Promise.all([
+  const [commentRows, givenRows, receivedRows, nuzzlesGivenRows, nuzzlesReceivedRows] = await Promise.all([
     db.select({ total: count() }).from(siteComments).where(eq(siteComments.authorId, userId)),
     db.select({ total: count() }).from(pokes).where(eq(pokes.fromId, userId)),
     db.select({ total: count() }).from(pokes).where(eq(pokes.toId, userId)),
+    db.select({ total: count() }).from(postNuzzles).where(eq(postNuzzles.userId, userId)),
+    db
+      .select({ total: count() })
+      .from(postNuzzles)
+      .innerJoin(posts, eq(posts.id, postNuzzles.postId))
+      .where(eq(posts.authorId, userId)),
   ])
   return {
     comments: commentRows[0]?.total ?? 0,
     pokesGiven: givenRows[0]?.total ?? 0,
     pokesReceived: receivedRows[0]?.total ?? 0,
+    nuzzlesGiven: nuzzlesGivenRows[0]?.total ?? 0,
+    nuzzlesReceived: nuzzlesReceivedRows[0]?.total ?? 0,
   }
 }
 
 function isProgressBadgeKind(kind: string): kind is BadgeMetric {
-  return kind === 'comments' || kind === 'pokesGiven' || kind === 'pokesReceived'
+  return (
+    kind === 'comments' ||
+    kind === 'pokesGiven' ||
+    kind === 'pokesReceived' ||
+    kind === 'nuzzlesGiven' ||
+    kind === 'nuzzlesReceived'
+  )
 }
 
 async function awardProgressBadges(userId: string, counts?: BadgeCounts) {
@@ -574,12 +594,26 @@ export async function listSiteComments(siteOwnerId: string, viewerId: string | n
 }
 
 export async function createSiteComment(siteOwnerId: string, authorId: string, text: string) {
-  await db.insert(siteComments).values({
-    id: newId('c'),
-    siteOwnerId,
-    authorId,
-    text,
-    createdAt: Date.now(),
+  const now = Date.now()
+  await db.transaction(async (tx) => {
+    await tx.insert(siteComments).values({
+      id: newId('c'),
+      siteOwnerId,
+      authorId,
+      text,
+      createdAt: now,
+    })
+    await tx.insert(notifications).values({
+      id: newId('n'),
+      userId: siteOwnerId,
+      fromUserId: authorId,
+      type: 'site_comment',
+      threadId: null,
+      badgeTitle: null,
+      siteOwnerId,
+      createdAt: now,
+      read: false,
+    })
   })
   await awardProgressBadges(authorId)
 }
@@ -673,6 +707,286 @@ export async function isBlockedBetween(a: string, b: string): Promise<boolean> {
     )
     .limit(1)
   return !!row
+}
+
+export interface PostFilters {
+  scope: 'feed' | 'mine' | 'nuzzled'
+  focusId?: string
+  sexuality?: string
+  excludeSexuality?: boolean
+  fandom?: string
+  excludeFandom?: boolean
+  language?: string
+  excludeLanguage?: boolean
+  mbti?: string
+  excludeMbti?: boolean
+  minAge?: number
+  maxAge?: number
+  pokedMe?: boolean
+  onlyMutual?: boolean
+}
+
+export async function listPosts(viewerId: string | null, filters: PostFilters): Promise<PostEntry[]> {
+  const conditions = [eq(users.isDemo, false), isNull(users.suspendedAt)]
+  if (filters.scope === 'mine' && viewerId) conditions.push(eq(posts.authorId, viewerId))
+  if (filters.scope === 'mine' && viewerId && filters.focusId) conditions.push(eq(posts.id, filters.focusId))
+  if (filters.scope === 'nuzzled' && viewerId) {
+    conditions.push(
+      exists(
+        db.select({ postId: postNuzzles.postId }).from(postNuzzles).where(
+          and(eq(postNuzzles.postId, posts.id), eq(postNuzzles.userId, viewerId)),
+        ),
+      ),
+    )
+  }
+  if (viewerId) {
+    const blocks = await db
+      .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+      .from(userBlocks)
+      .where(or(eq(userBlocks.blockerId, viewerId), eq(userBlocks.blockedId, viewerId)))
+    const hiddenIds = [...new Set(blocks.map((block) => block.blockerId === viewerId ? block.blockedId : block.blockerId))]
+    if (hiddenIds.length) conditions.push(notInArray(posts.authorId, hiddenIds))
+    if (filters.pokedMe) {
+      conditions.push(
+        exists(
+          db.select({ fromId: pokes.fromId }).from(pokes).where(
+            and(eq(pokes.fromId, posts.authorId), eq(pokes.toId, viewerId)),
+          ),
+        ),
+      )
+    }
+    if (filters.onlyMutual) {
+      conditions.push(sql`exists (
+        select 1 from ${pokes} outgoing
+        where outgoing.from_id = ${viewerId} and outgoing.to_id = ${posts.authorId}
+      ) and exists (
+        select 1 from ${pokes} returning_poke
+        where returning_poke.from_id = ${posts.authorId} and returning_poke.to_id = ${viewerId}
+      )`)
+    }
+  } else if (filters.scope !== 'feed' || filters.pokedMe || filters.onlyMutual) {
+    return []
+  }
+  if (filters.sexuality) {
+    const matchesSexuality = eq(sites.sexuality, filters.sexuality)
+    conditions.push(filters.excludeSexuality ? not(matchesSexuality) : matchesSexuality)
+  }
+  if (filters.fandom?.trim()) {
+    const matchesFandom = sql`exists (
+        select 1 from jsonb_array_elements_text(${sites.fandoms}) fandom
+        where position(${filters.fandom.trim().toLowerCase()} in lower(fandom)) > 0
+      )`
+    conditions.push(filters.excludeFandom ? not(matchesFandom) : matchesFandom)
+  }
+  if (filters.language) {
+    const matchesLanguage = sql`${sites.languages} @> ${JSON.stringify([filters.language])}::jsonb`
+    conditions.push(filters.excludeLanguage ? not(matchesLanguage) : matchesLanguage)
+  }
+  if (filters.mbti) {
+    const matchesMbti = eq(sites.mbti, filters.mbti)
+    conditions.push(filters.excludeMbti ? not(matchesMbti) : matchesMbti)
+  }
+  if (filters.minAge !== undefined) conditions.push(sql`${sites.age} >= ${filters.minAge}`)
+  if (filters.maxAge !== undefined) conditions.push(sql`${sites.age} <= ${filters.maxAge}`)
+
+  return db
+    .select({
+      id: posts.id,
+      authorId: posts.authorId,
+      authorUsername: users.username,
+      authorDisplayName: sites.displayName,
+      authorAvatar: sites.avatar,
+      age: sites.age,
+      sexuality: sites.sexuality,
+      languages: sites.languages,
+      mbti: sites.mbti,
+      fandoms: sites.fandoms,
+      text: posts.text,
+      mediaUrl: posts.mediaUrl,
+      mediaType: posts.mediaType,
+      createdAt: posts.createdAt,
+      nuzzled: viewerId
+        ? sql<boolean>`exists (
+            select 1 from ${postNuzzles}
+            where ${postNuzzles.postId} = ${posts.id}
+              and ${postNuzzles.userId} = ${viewerId}
+          )`
+        : sql<boolean>`false`,
+      commentCount: sql<number>`(
+        select count(*)::int from ${postComments}
+        where ${postComments.postId} = ${posts.id}
+      )`,
+    })
+    .from(posts)
+    .innerJoin(users, eq(users.id, posts.authorId))
+    .innerJoin(sites, eq(sites.userId, posts.authorId))
+    .where(and(...conditions))
+    .orderBy(sql`random()`)
+    .limit(50)
+}
+
+export async function createPost(
+  authorId: string,
+  text: string,
+  mediaUrl: string | null,
+): Promise<string | null> {
+  let mediaType: string | null = null
+  if (mediaUrl) {
+    const mediaId = /^\/api\/media\/([a-zA-Z0-9_-]+)$/.exec(mediaUrl)?.[1]
+    if (!mediaId) return null
+    const [upload] = await db
+      .select({ ownerId: media.ownerId, type: media.type })
+      .from(media)
+      .where(eq(media.id, mediaId))
+      .limit(1)
+    if (
+      !upload ||
+      upload.ownerId !== authorId ||
+      !['image/png', 'image/jpeg', 'image/gif', 'video/mp4', 'video/webm'].includes(upload.type)
+    ) {
+      return null
+    }
+    mediaType = upload.type
+  }
+  if (!text && !mediaUrl) return null
+  const id = newId('p')
+  await db.insert(posts).values({
+    id,
+    authorId,
+    text,
+    mediaUrl,
+    mediaType,
+    createdAt: Date.now(),
+  })
+  return id
+}
+
+export async function togglePostNuzzle(
+  postId: string,
+  userId: string,
+  authorId: string,
+): Promise<{ nuzzled: boolean; created: boolean }> {
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ postId: postNuzzles.postId })
+      .from(postNuzzles)
+      .where(and(eq(postNuzzles.postId, postId), eq(postNuzzles.userId, userId)))
+      .limit(1)
+    if (existing) {
+      await tx.delete(postNuzzles).where(and(eq(postNuzzles.postId, postId), eq(postNuzzles.userId, userId)))
+      return { nuzzled: false, created: false }
+    }
+    const [inserted] = await tx
+      .insert(postNuzzles)
+      .values({ postId, userId, createdAt: Date.now() })
+      .onConflictDoNothing()
+      .returning({ postId: postNuzzles.postId })
+    if (!inserted) return { nuzzled: true, created: false }
+    await tx.insert(notifications).values({
+      id: newId('n'),
+      userId: authorId,
+      fromUserId: userId,
+      type: 'post_nuzzle',
+      threadId: null,
+      badgeTitle: null,
+      siteOwnerId: null,
+      postId,
+      createdAt: Date.now(),
+      read: false,
+    })
+    return { nuzzled: true, created: true }
+  })
+  if (result.created) {
+    const recipients = authorId === userId ? [userId] : [userId, authorId]
+    await Promise.all(recipients.map((recipientId) => awardProgressBadges(recipientId)))
+  }
+  return result
+}
+
+export async function getPostAuthorId(postId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ authorId: posts.authorId })
+    .from(posts)
+    .innerJoin(users, eq(users.id, posts.authorId))
+    .where(and(eq(posts.id, postId), isNull(users.suspendedAt)))
+    .limit(1)
+  return row?.authorId ?? null
+}
+
+export async function listPostComments(postId: string, viewerId: string | null): Promise<PostComment[]> {
+  const postAuthorId = await getPostAuthorId(postId)
+  if (!postAuthorId) return []
+  const principals = new Set([postAuthorId, ...(viewerId ? [viewerId] : [])])
+  const blocks = await db
+    .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+    .from(userBlocks)
+    .where(
+      viewerId
+        ? or(
+            eq(userBlocks.blockerId, postAuthorId),
+            eq(userBlocks.blockedId, postAuthorId),
+            eq(userBlocks.blockerId, viewerId),
+            eq(userBlocks.blockedId, viewerId),
+          )
+        : or(eq(userBlocks.blockerId, postAuthorId), eq(userBlocks.blockedId, postAuthorId)),
+    )
+  const hiddenAuthors = new Set<string>()
+  for (const block of blocks) {
+    if (principals.has(block.blockerId)) hiddenAuthors.add(block.blockedId)
+    if (principals.has(block.blockedId)) hiddenAuthors.add(block.blockerId)
+  }
+  const conditions = [eq(postComments.postId, postId), isNull(users.suspendedAt)]
+  if (hiddenAuthors.size) conditions.push(notInArray(postComments.authorId, [...hiddenAuthors]))
+  return db
+    .select({
+      id: postComments.id,
+      postId: postComments.postId,
+      authorId: postComments.authorId,
+      authorUsername: users.username,
+      authorDisplayName: sites.displayName,
+      authorAvatar: sites.avatar,
+      parentId: postComments.parentId,
+      text: postComments.text,
+      createdAt: postComments.createdAt,
+    })
+    .from(postComments)
+    .innerJoin(users, eq(users.id, postComments.authorId))
+    .innerJoin(sites, eq(sites.userId, postComments.authorId))
+    .where(and(...conditions))
+    .orderBy(postComments.createdAt)
+    .limit(200)
+}
+
+export async function createPostComment(
+  postId: string,
+  authorId: string,
+  parentId: string | null,
+  text: string,
+): Promise<'created' | 'not_found' | 'invalid_parent'> {
+  const [post] = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .innerJoin(users, eq(users.id, posts.authorId))
+    .where(and(eq(posts.id, postId), isNull(users.suspendedAt)))
+    .limit(1)
+  if (!post) return 'not_found'
+  if (parentId) {
+    const [parent] = await db
+      .select({ id: postComments.id })
+      .from(postComments)
+      .where(and(eq(postComments.id, parentId), eq(postComments.postId, postId)))
+      .limit(1)
+    if (!parent) return 'invalid_parent'
+  }
+  await db.insert(postComments).values({
+    id: newId('pc'),
+    postId,
+    authorId,
+    parentId,
+    text,
+    createdAt: Date.now(),
+  })
+  return 'created'
 }
 
 export async function findThread(a: string, b: string) {
@@ -930,6 +1244,11 @@ export async function listNotifications(userId: string): Promise<AppNotification
           and ${pokes.toId} = ${notifications.fromUserId}
       )`,
       badgeTitle: notifications.badgeTitle,
+      postId: notifications.postId,
+      siteOwnerUsername: sql<string | null>`(
+        select ${sites.username} from ${sites}
+        where ${sites.userId} = ${notifications.siteOwnerId}
+      )`,
       createdAt: notifications.createdAt,
       read: notifications.read,
     })

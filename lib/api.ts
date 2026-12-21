@@ -32,7 +32,7 @@ export function sendJSON<T>(url: string, body?: unknown, method = 'POST') {
   }).then((r) => parse<T>(r))
 }
 
-export async function uploadFile(file: File, kind: 'image' | 'audio'): Promise<string> {
+export async function uploadFile(file: File, kind: 'image' | 'audio' | 'video'): Promise<string> {
   if (typeof window !== 'undefined' && window.localStorage.getItem(LOCAL_DEMO_STORAGE_KEY)) {
     const demoFileLimit = 512 * 1024
     if (file.size > demoFileLimit) throw new Error('Local demo uploads are limited to 512 KB per file.')

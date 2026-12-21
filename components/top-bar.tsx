@@ -20,7 +20,7 @@ import { BlockedUsersDialog } from '@/components/blocked-users-dialog'
 import { NotificationBell } from '@/components/notification-bell'
 import { useDemoUsers, useMe } from '@/hooks/use-data'
 import { revalidateAll, sendJSON } from '@/lib/api'
-import { ArrowLeftRight, BadgeCheck, Ban, LogOut, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BadgeCheck, Ban, Heart, LogOut, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { DeleteAccountDialog } from '@/components/delete-account-dialog'
 import { CREATOR_USERNAME } from '@/lib/badges'
 
@@ -64,6 +64,10 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         <Link href="/" className="font-display text-2xl leading-none text-primary">
           Poke Me!
         </Link>
+        <Button variant="outline" size="sm" className="border-2" onClick={() => router.push('/posts')}>
+          <Heart data-icon="inline-start" />
+          Post
+        </Button>
         <div className="order-last w-full md:order-none md:flex-1">{children}</div>
         <div className="ml-auto flex items-center gap-2">
           {!guestDemo && demoUsers.length > 0 && (
@@ -123,6 +127,10 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
                     <DropdownMenuItem onClick={() => router.push(`/u/${me.username}`)}>
                       <UserRound />
                       My Poke Site
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/posts?scope=mine')}>
+                      <Heart />
+                      My Posts
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => router.push('/badges')}>
                       <BadgeCheck />

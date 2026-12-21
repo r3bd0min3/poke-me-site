@@ -64,6 +64,20 @@
       "when": 1797800765949,
       "tag": "0008_square_mockingbird",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797865227768,
+      "tag": "0009_little_adam_destine",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797865793726,
+      "tag": "0010_living_blizzard",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,7 @@ export function AuthDialog({ mode, onModeChange }: { mode: Mode | null; onModeCh
   const router = useRouter()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [acceptCommunity, setAcceptCommunity] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   // Shown right after signing up, until the person confirms they've saved their login.
@@ -30,8 +31,13 @@ export function AuthDialog({ mode, onModeChange }: { mode: Mode | null; onModeCh
     setPending(true)
     setError(null)
     try {
-      const { user } = await sendJSON<{ user: PublicUser }>(`/api/auth/${mode}`, { username, password })
+      const { user } = await sendJSON<{ user: PublicUser }>(`/api/auth/${mode}`, {
+        username,
+        password,
+        ...(mode === 'signup' ? { acceptCommunity } : {}),
+      })
       await revalidateAll()
+      if (mode === 'signup') setAcceptCommunity(false)
       onModeChange(null)
       if (mode === 'signup') {
         setSaved({ username: user.username, password })
@@ -79,7 +85,15 @@ export function AuthDialog({ mode, onModeChange }: { mode: Mode | null; onModeCh
 
   return (
     <>
-    <Dialog open={mode !== null} onOpenChange={(open) => !open && onModeChange(null)}>
+    <Dialog
+      open={mode !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          setAcceptCommunity(false)
+          onModeChange(null)
+        }
+      }}
+    >
       <DialogContent className="border-2 border-border ink-shadow sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-normal">
@@ -111,6 +125,18 @@ export function AuthDialog({ mode, onModeChange }: { mode: Mode | null; onModeCh
               </p>
             )}
           </div>
+          {mode === 'signup' && (
+            <label className="flex items-start gap-2 text-sm leading-relaxed">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 shrink-0 accent-primary"
+                checked={acceptCommunity}
+                onChange={(event) => setAcceptCommunity(event.target.checked)}
+                required
+              />
+              <span>I accept and understand that Poke Me is a space for everyone and anyone.</span>
+            </label>
+          )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="auth-password">Password</Label>
             <Input
@@ -128,13 +154,16 @@ export function AuthDialog({ mode, onModeChange }: { mode: Mode | null; onModeCh
               {error}
             </p>
           )}
-          <Button type="submit" disabled={pending} className="h-10 border-2 border-border ink-shadow-sm">
+          <Button type="submit" disabled={pending || (mode === 'signup' && !acceptCommunity)} className="h-10 border-2 border-border ink-shadow-sm">
             {pending ? 'One sec…' : mode === 'signup' ? 'Sign up' : 'Log in'}
           </Button>
           <button
             type="button"
             className="text-sm text-muted-foreground underline underline-offset-4"
-            onClick={() => onModeChange(mode === 'signup' ? 'login' : 'signup')}
+            onClick={() => {
+              setAcceptCommunity(false)
+              onModeChange(mode === 'signup' ? 'login' : 'signup')
+            }}
           >
             {mode === 'signup' ? 'Already have a site? Log in' : 'New here? Sign up'}
           </button>

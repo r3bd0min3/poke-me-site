@@ -26,6 +26,8 @@ const GROUPS: { kind: BadgeCollectionEntry['kind']; title: string; description: 
   { kind: 'comments', title: 'Comment missions', description: 'Earn badges by leaving comments on Poke Sites.' },
   { kind: 'pokesGiven', title: 'Pokes given', description: 'Send pokes to unlock each milestone.' },
   { kind: 'pokesReceived', title: 'Pokes received', description: 'Receive pokes to unlock each milestone.' },
+  { kind: 'nuzzlesGiven', title: 'Nuzzles given', description: 'Nuzzle posts to unlock each milestone.' },
+  { kind: 'nuzzlesReceived', title: 'Nuzzles received', description: 'Receive Nuzzles on your posts to unlock each milestone.' },
 ]
 
 export function BadgeCollection() {

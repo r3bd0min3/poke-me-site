@@ -40,7 +40,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if (action === 'signup') {
     const tooMany = await limit(['signup', 'signupDay'], hashSubject(clientIp(request)))
     if (tooMany) return tooMany
-    const { username, password } = await readCredentials(request)
+    const { username, password, body } = await readCredentials(request)
+    if (body?.acceptCommunity !== true) {
+      return jsonError('Accept and understand that Poke Me is a space for everyone and anyone to register.', 400)
+    }
     if (!USERNAME.test(username)) return jsonError('Usernames are 4–20 letters, numbers or underscores.', 400)
     if (username.toLowerCase() === CREATOR_USERNAME) return jsonError(`The creator username @${CREATOR_USERNAME} is reserved and unavailable.`, 409)
     if (password.length < 8 || password.length > 128) return jsonError('Password must be 8–128 characters', 400)
