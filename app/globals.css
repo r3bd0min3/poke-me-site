@@ -81,3 +81,9 @@
   background-image: radial-gradient(color-mix(in oklab, var(--primary) 14%, transparent) 1.5px, transparent 1.5px);
   background-size: 22px 22px;
 }
+
+@media (max-width: 767px) {
+  .site-overlay-front:not(.site-overlay-interactive) {
+    z-index: 0;
+  }
+}

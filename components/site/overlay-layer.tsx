@@ -111,7 +111,12 @@ export function OverlayLayer({ overlays, layer, interactive, selectedId, onSelec
     <div
       ref={stageRef}
       aria-hidden={!interactive}
-      className={`pointer-events-none absolute inset-0 ${layer === 'front' || interactive ? 'z-20' : 'z-0'}`}
+      className={[
+        'pointer-events-none absolute inset-0',
+        layer === 'front' || interactive ? 'z-20' : 'z-0',
+        layer === 'front' ? 'site-overlay-front' : '',
+        interactive ? 'site-overlay-interactive' : '',
+      ].join(' ')}
     >
       {items.map((o) => {
         const selected = interactive && o.id === selectedId
